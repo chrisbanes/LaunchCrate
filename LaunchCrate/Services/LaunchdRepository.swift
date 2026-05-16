@@ -19,4 +19,10 @@ struct LaunchdRepository {
             )
         }
     }
+
+    func saveUserAgent(document: LaunchdPlistDocument) throws {
+        let url = ServiceScope.userAgent.plistDirectory.appending(path: "\(document.label).plist")
+        let data = try LaunchdPlistCodec().encode(document)
+        try data.write(to: url, options: .atomic)
+    }
 }
