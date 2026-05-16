@@ -9,6 +9,13 @@ struct ServiceInspectorView: View {
             if let warningBanner = model.warningBanner {
                 Text(warningBanner).foregroundStyle(.orange)
             }
+            HStack {
+                Button("Enable") { try? model.perform(.enable) }
+                Button("Disable") { try? model.perform(.disable) }
+                Button("Start") { try? model.perform(.start) }
+                Button("Stop") { try? model.perform(.stop) }
+                Button("Restart") { try? model.perform(.restart) }
+            }
             Picker("Tab", selection: $model.selectedTab) {
                 Text("Overview").tag(ServiceInspectorViewModel.Tab.overview)
                 Text("Diagnostics").tag(ServiceInspectorViewModel.Tab.diagnostics)
