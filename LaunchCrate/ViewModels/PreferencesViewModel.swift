@@ -15,6 +15,9 @@ final class PreferencesViewModel {
     }
 
     func save() {
-        store.save(AppPreferences(showAdvancedFields: showAdvancedFields, sortMode: sortMode, defaultScope: nil, verboseDiagnostics: false))
+        var current = store.load()
+        current.showAdvancedFields = showAdvancedFields
+        current.sortMode = sortMode
+        store.save(current)
     }
 }

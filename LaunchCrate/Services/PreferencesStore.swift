@@ -17,6 +17,7 @@ struct PreferencesStore: PreferencesStoring {
     }
 
     func save(_ preferences: AppPreferences) {
+        // TODO: encoding errors are silently swallowed — consider surfacing via logging or alerts
         defaults.set(try? JSONEncoder().encode(preferences), forKey: key)
     }
 }

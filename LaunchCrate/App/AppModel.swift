@@ -15,7 +15,14 @@ final class AppModel {
     var sidebarSelection: SidebarSelection = .allServices
     var preferences: AppPreferences
 
+    private let preferencesStore: PreferencesStoring
+
     init(preferencesStore: PreferencesStoring = PreferencesStore()) {
+        self.preferencesStore = preferencesStore
         self.preferences = preferencesStore.load()
+    }
+
+    func savePreferences() {
+        preferencesStore.save(preferences)
     }
 }
