@@ -1,0 +1,37 @@
+name: LaunchCrate
+options:
+  minimumXcodeGenVersion: 2.38.0
+targets:
+  LaunchCrate:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - LaunchCrate
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.launchcrate.app
+        SWIFT_VERSION: 5.10
+        GENERATE_INFOPLIST_FILE: YES
+  LaunchCrateTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - LaunchCrateTests
+    resources:
+      - LaunchCrateTests/Fixtures
+    dependencies:
+      - target: LaunchCrate
+    settings:
+      base:
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/LaunchCrate.app/Contents/MacOS/LaunchCrate"
+schemes:
+  LaunchCrate:
+    build:
+      targets:
+        LaunchCrate: all
+    test:
+      targets:
+        - LaunchCrateTests

@@ -1,0 +1,2 @@
+state = running
+last exit code = 0

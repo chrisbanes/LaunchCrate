@@ -1,0 +1,65 @@
+import XCTest
+@testable import LaunchCrate
+
+private final class FakeFileManager: FileManaging {
+    let filesByDirectory: [String: [String]]
+    let dataByFile: [String: Data]
+
+    init(filesByDirectory: [String: [String]], dataByFile: [String: Data]) {
+        self.filesByDirectory = filesByDirectory
+        self.dataByFile = dataByFile
+    }
+
+    func contentsOfDirectory(atPath path: String) throws -> [String] {
+        filesByDirectory[path, default: []].map { URL(filePath: $0).lastPathComponent }
+    }
+
+    func contents(atPath path: String) -> Data? {
+        dataByFile[path]
+    }
+}
+
+final class ServiceDiscoveryTests: XCTestCase {
+    func testDiscoverReturnsKnownScopesAndLabels() throws {
+        let userDir = ServiceScope.userAgent.plistDirectory.path()
+        let localDir = ServiceScope.localAgent.plistDirectory.path()
+        let systemDir = ServiceScope.systemDaemon.plistDirectory.path()
+
+        let fileManager = FakeFileManager(
+            filesByDirectory: [
+                userDir: ["com.example.user.plist"],
+                localDir: ["com.example.shared.plist"],
+                systemDir: ["com.example.daemon.plist"]
+            ],
+            dataByFile: [
+                "\(userDir)/com.example.user.plist": validPlistData(label: "com.example.user"),
+                "\(localDir)/com.example.shared.plist": validPlistData(label: "com.example.shared"),
+                "\(systemDir)/com.example.daemon.plist": validPlistData(label: "com.example.daemon")
+            ]
+        )
+
+        let services = try ServiceDiscovery(fileManager: fileManager, codec: LaunchdPlistCodec()).discoverServices()
+
+        XCTAssertEqual(services.map(\.scope), [.userAgent, .localAgent, .systemDaemon])
+        XCTAssertEqual(services.map(\.label), ["com.example.user", "com.example.shared", "com.example.daemon"])
+    }
+}
+
+private func validPlistData(label: String) -> Data {
+    let plist = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0">
+    <dict>
+        <key>Label</key>
+        <string>\(label)</string>
+        <key>ProgramArguments</key>
+        <array>
+            <string>/usr/bin/true</string>
+        </array>
+    </dict>
+    </plist>
+    """
+
+    return Data(plist.utf8)
+}
