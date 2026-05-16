@@ -1,5 +1,8 @@
 name: Release
 
+permissions:
+  contents: write
+
 on:
   push:
     tags:
@@ -9,6 +12,7 @@ jobs:
   build-and-release:
     name: Build and Release
     runs-on: macos-latest
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository
@@ -34,32 +38,13 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Export .app bundle
+      - name: Copy .app from archive
         run: |
-          xcodebuild -exportArchive \
-            -archivePath "build/LaunchCrate.xcarchive" \
-            -exportPath "build/export" \
-            -exportOptionsPlist /dev/stdin \
-            -allowProvisioningUpdates \
-            <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-            <dict>
-              <key>method</key>
-              <string>developer-id</string>
-              <key>signingStyle</key>
-              <string>automatic</string>
-              <key>teamID</key>
-              <string></string>
-            </dict>
-          </plist>
-          EOF
+          mkdir -p build/release
+          cp -R "build/LaunchCrate.xcarchive/Products/Applications/LaunchCrate.app" "build/release/"
 
       - name: Package .app into .zip
         run: |
-          mkdir -p build/release
-          cp -R "build/export/LaunchCrate.app" "build/release/"
           cd build/release
           zip -r "LaunchCrate-${{ steps.version.outputs.version }}.zip" LaunchCrate.app
 
