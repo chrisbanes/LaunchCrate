@@ -13,5 +13,9 @@ final class AppModel {
     }
 
     var sidebarSelection: SidebarSelection = .allServices
-    var preferences = AppPreferences()
+    var preferences: AppPreferences
+
+    init(preferencesStore: PreferencesStoring = PreferencesStore()) {
+        self.preferences = preferencesStore.load()
+    }
 }
