@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ServicesWindowView: View {
     @Bindable var model: AppModel
-    @State private var preferencesModel = PreferencesViewModel(store: PreferencesStore())
+    @State private var preferencesModel: PreferencesViewModel?
     @State private var showingCreateSheet = false
 
     var body: some View {
@@ -10,18 +10,25 @@ struct ServicesWindowView: View {
             SidebarView(selection: $model.sidebarSelection)
         } content: {
             if model.sidebarSelection == .preferences {
-                PreferencesView(model: preferencesModel)
+                if let prefsModel = preferencesModel {
+                    PreferencesView(model: prefsModel)
+                }
             } else {
                 ServicesTableView(model: model.listViewModel)
             }
         } detail: {
-            if let record = model.selectedRecord {
-                ServiceInspectorView(model: ServiceInspectorViewModel(record: record, launchctl: model.repository.launchctl))
+            if let inspectorModel = model.inspectorViewModel {
+                ServiceInspectorView(model: inspectorModel)
             } else {
                 Text("Select a service")
             }
         }
-        .task { try? await model.refresh() }
+        .task {
+            try? await model.refresh()
+            if preferencesModel == nil {
+                preferencesModel = PreferencesViewModel(store: model.preferencesStore)
+            }
+        }
         .onChange(of: model.sidebarSelection) { _, newValue in
             model.listViewModel.sidebarSelection = newValue
         }

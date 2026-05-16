@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct LaunchCrateApp: App {
-    @State private var model = AppModel()
+    @State private var model = AppModel.production()
 
     var body: some Scene {
         WindowGroup {

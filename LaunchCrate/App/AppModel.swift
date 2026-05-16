@@ -19,10 +19,24 @@ final class AppModel {
     var listViewModel = ServicesListViewModel()
     var selectedRecord: LaunchServiceRecord?
 
-    init(repository: LaunchdRepository = LaunchdRepository(discovery: ServiceDiscovery(fileManager: FileManager.default, codec: LaunchdPlistCodec()), launchctl: LaunchctlClient(processRunner: ProcessRunner()), diagnostics: DiagnosticsEngine(fileExists: { FileManager.default.fileExists(atPath: $0) }), privilegePolicy: PrivilegePolicy()), preferencesStore: PreferencesStoring = PreferencesStore()) {
+    init(repository: LaunchdRepository, preferencesStore: PreferencesStoring) {
         self.repository = repository
         self.preferencesStore = preferencesStore
         self.preferences = preferencesStore.load()
+    }
+
+    static func production() -> AppModel {
+        let discovery = ServiceDiscovery(fileManager: FileManager.default, codec: LaunchdPlistCodec())
+        let launchctl = LaunchctlClient(processRunner: ProcessRunner())
+        let diagnostics = DiagnosticsEngine(fileExists: { FileManager.default.fileExists(atPath: $0) })
+        let policy = PrivilegePolicy()
+        let repository = LaunchdRepository(discovery: discovery, launchctl: launchctl, diagnostics: diagnostics, privilegePolicy: policy)
+        let store = PreferencesStore()
+        return AppModel(repository: repository, preferencesStore: store)
+    }
+
+    var inspectorViewModel: ServiceInspectorViewModel? {
+        selectedRecord.map { ServiceInspectorViewModel(record: $0, launchctl: repository.launchctl) }
     }
 
     func refresh() async throws {
