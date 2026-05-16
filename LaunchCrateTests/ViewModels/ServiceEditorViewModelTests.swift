@@ -15,6 +15,6 @@ final class ServiceEditorViewModelTests: XCTestCase {
     func testSystemScopeShowsReadOnlyWarning() {
         let model = ServiceEditorViewModel(record: sampleRecord(label: "com.example.system", scope: .systemDaemon, canEdit: false), privilegePolicy: PrivilegePolicy())
 
-        XCTAssertEqual(model.scopeWarning, "Editing is currently limited to user LaunchAgents.")
+        XCTAssertEqual(model.scopeWarning, "System services are read-only until privileged support is implemented.")
     }
 }

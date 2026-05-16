@@ -2,7 +2,14 @@ import SwiftUI
 
 struct CreateServiceView: View {
     let onCreate: (LaunchdPlistDocument) -> Void
-    @State private var model = ServiceEditorViewModel(record: nil, privilegePolicy: PrivilegePolicy())
+    let privilegePolicy: PrivilegePolicy
+    @State private var model: ServiceEditorViewModel
+
+    init(onCreate: @escaping (LaunchdPlistDocument) -> Void, privilegePolicy: PrivilegePolicy = PrivilegePolicy()) {
+        self.onCreate = onCreate
+        self.privilegePolicy = privilegePolicy
+        self._model = State(wrappedValue: ServiceEditorViewModel(record: nil, privilegePolicy: privilegePolicy))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {

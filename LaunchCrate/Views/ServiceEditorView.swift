@@ -23,5 +23,10 @@ struct ServiceEditorView: View {
                 Text(scopeWarning).foregroundStyle(.orange)
             }
         }
+        .overlay(alignment: .bottomLeading) {
+            if let validationMessage = model.validationMessage {
+                Text(validationMessage).foregroundStyle(.red)
+            }
+        }
     }
 }

@@ -40,7 +40,7 @@ final class ServiceEditorViewModel {
 
     var scopeWarning: String? {
         guard !(existingRecord.map { privilegePolicy.canEdit(scope: $0.scope) } ?? true) else { return nil }
-        return "Editing is currently limited to user LaunchAgents."
+        return "System services are read-only until privileged support is implemented."
     }
 
     var rawPreview: String {
@@ -49,7 +49,7 @@ final class ServiceEditorViewModel {
     }
 
     var builtDocument: LaunchdPlistDocument {
-        let argumentsList = arguments.split(separator: " ").map(String.init)
+        let argumentsList = arguments.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
         return LaunchdPlistDocument(
             label: label,
             program: program,
