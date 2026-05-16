@@ -1,12 +1,12 @@
 import Foundation
 
 struct LaunchctlClient {
-    var processRunner: ProcessRunning
+    let processRunner: ProcessRunning
 
     private func domain(for label: String, scope: ServiceScope) -> String {
         switch scope {
         case .userAgent, .localAgent:
-            return "gui/501/\(label)"
+            return "gui/\(getuid())/\(label)"
         case .systemDaemon:
             return "system/\(label)"
         }
@@ -25,9 +25,11 @@ struct LaunchctlClient {
             .last
             .flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
 
+        let disabled = combined.contains("disabled = true")
+
         return ServiceRuntimeState(
             isLoaded: loaded,
-            isEnabled: output.status == 0,
+            isEnabled: !disabled,
             lastExitCode: exitCode,
             rawOutput: combined,
             health: exitCode == 0 ? .healthy : (exitCode == nil ? .unknown : .failed)

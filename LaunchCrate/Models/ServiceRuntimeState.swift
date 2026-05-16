@@ -3,7 +3,6 @@ import Foundation
 struct ServiceRuntimeState: Equatable {
     enum Health: Equatable {
         case healthy
-        case warning
         case failed
         case unknown
     }
