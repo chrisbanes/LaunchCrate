@@ -18,6 +18,7 @@ final class AppModel {
     var preferences: AppPreferences
     var listViewModel = ServicesListViewModel()
     var selectedRecord: LaunchServiceRecord?
+    var inspectorViewModel: ServiceInspectorViewModel?
 
     init(repository: LaunchdRepository, preferencesStore: PreferencesStoring) {
         self.repository = repository
@@ -35,14 +36,16 @@ final class AppModel {
         return AppModel(repository: repository, preferencesStore: store)
     }
 
-    var inspectorViewModel: ServiceInspectorViewModel? {
-        selectedRecord.map { ServiceInspectorViewModel(record: $0, launchctl: repository.launchctl) }
-    }
-
     func refresh() async throws {
         let records = try await repository.refreshServices()
         listViewModel.records = records
         selectedRecord = records.first
+        inspectorViewModel = selectedRecord.map { ServiceInspectorViewModel(record: $0, launchctl: repository.launchctl) }
+    }
+
+    func selectRecord(_ record: LaunchServiceRecord?) {
+        selectedRecord = record
+        inspectorViewModel = record.map { ServiceInspectorViewModel(record: $0, launchctl: repository.launchctl) }
     }
 
     func savePreferences() {
