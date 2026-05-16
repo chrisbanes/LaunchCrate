@@ -1,18 +1,40 @@
 import XCTest
 @testable import LaunchCrate
 
+private final class FakeFileManager: FileManaging {
+    let filesByDirectory: [String: [String]]
+    let dataByFile: [String: Data]
+
+    init(filesByDirectory: [String: [String]], dataByFile: [String: Data]) {
+        self.filesByDirectory = filesByDirectory
+        self.dataByFile = dataByFile
+    }
+
+    func contentsOfDirectory(atPath path: String) throws -> [String] {
+        filesByDirectory[path, default: []].map { URL(filePath: $0).lastPathComponent }
+    }
+
+    func contents(atPath path: String) -> Data? {
+        dataByFile[path]
+    }
+}
+
 final class ServiceDiscoveryTests: XCTestCase {
     func testDiscoverReturnsKnownScopesAndLabels() throws {
+        let userDir = ServiceScope.userAgent.plistDirectory.path()
+        let localDir = ServiceScope.localAgent.plistDirectory.path()
+        let systemDir = ServiceScope.systemDaemon.plistDirectory.path()
+
         let fileManager = FakeFileManager(
             filesByDirectory: [
-                ServiceScope.userAgent.plistDirectory.path(): ["/Users/test/Library/LaunchAgents/com.example.user.plist"],
-                ServiceScope.localAgent.plistDirectory.path(): ["/Library/LaunchAgents/com.example.shared.plist"],
-                ServiceScope.systemDaemon.plistDirectory.path(): ["/Library/LaunchDaemons/com.example.daemon.plist"]
+                userDir: ["com.example.user.plist"],
+                localDir: ["com.example.shared.plist"],
+                systemDir: ["com.example.daemon.plist"]
             ],
             dataByFile: [
-                "/Users/test/Library/LaunchAgents/com.example.user.plist": validPlistData(label: "com.example.user"),
-                "/Library/LaunchAgents/com.example.shared.plist": validPlistData(label: "com.example.shared"),
-                "/Library/LaunchDaemons/com.example.daemon.plist": validPlistData(label: "com.example.daemon")
+                "\(userDir)/com.example.user.plist": validPlistData(label: "com.example.user"),
+                "\(localDir)/com.example.shared.plist": validPlistData(label: "com.example.shared"),
+                "\(systemDir)/com.example.daemon.plist": validPlistData(label: "com.example.daemon")
             ]
         )
 
