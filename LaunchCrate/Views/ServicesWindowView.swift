@@ -60,7 +60,7 @@ struct ServicesWindowView: View {
         .sheet(isPresented: $showingCreateSheet) {
             CreateServiceView { document in
                 do {
-                    try model.repository.saveUserService(document: document)
+                    _ = try model.repository.createUserService(document)
                 } catch {
                     model.errorMessage = error.localizedDescription
                     return

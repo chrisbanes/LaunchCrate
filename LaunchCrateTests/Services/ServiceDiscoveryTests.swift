@@ -22,6 +22,10 @@ private final class FakeFileManager: FileManaging {
     func contents(atPath path: String) -> Data? {
         dataByFile[path]
     }
+
+    func fileExists(atPath path: String) -> Bool { dataByFile[path] != nil }
+    func write(_ data: Data, toFile path: String) throws { XCTFail("discovery never writes") }
+    func trashItem(at url: URL) throws -> URL? { XCTFail("discovery never trashes"); return nil }
 }
 
 final class ServiceDiscoveryTests: XCTestCase {

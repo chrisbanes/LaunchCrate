@@ -33,10 +33,9 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.selectedRecord?.id, secondRecord.id)
     }
 
-    func testSaveUserServiceRejectsPathTraversal() throws {
-        let repository = mockRepository()
-        let document = mockDocument(label: "../evil")
-
-        XCTAssertThrowsError(try repository.saveUserService(document: document))
+    func testCreateRejectsPathTraversal() {
+        XCTAssertThrowsError(try mockRepository().createUserService(mockDocument(label: "../evil"))) {
+            XCTAssertEqual($0 as? ServiceLifecycleError, .invalidLabel("../evil"))
+        }
     }
 }

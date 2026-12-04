@@ -26,13 +26,61 @@ struct LaunchdRepository {
         }
     }
 
-    func saveUserService(document: LaunchdPlistDocument) throws {
-        let label = document.label
-        guard !label.contains("/"), !label.contains("..") else {
-            throw CocoaError(.fileWriteInvalidFileName)
+    /// `^[A-Za-z0-9._-]+$`, checked per character because a regex `$` also matches before a trailing newline.
+    static func isValidLabel(_ label: String) -> Bool {
+        !label.isEmpty && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }
+    }
+
+    /// Writes the service's own plist, then reloads it only if launchd currently has it loaded.
+    func saveUserService(_ service: LaunchService, document: LaunchdPlistDocument) throws {
+        guard service.scope == .userAgent else { throw ServiceLifecycleError.notEditable }
+        try discovery.fileManager.write(LaunchdPlistCodec().encode(document), toFile: service.plistPath)
+        if try launchctl.isLoaded(service) {
+            try launchctl.stop(service)
+            try launchctl.bootstrap(service)
         }
-        let url = ServiceScope.userAgent.plistDirectory.appending(path: "\(label).plist")
-        let data = try LaunchdPlistCodec().encode(document)
-        try data.write(to: url, options: .atomic)
+    }
+
+    /// Validates, writes `<label>.plist` to the user LaunchAgents directory, then enables and loads it.
+    func createUserService(_ document: LaunchdPlistDocument) throws -> LaunchService {
+        let label = document.label
+        guard Self.isValidLabel(label) else { throw ServiceLifecycleError.invalidLabel(label) }
+        // Same path construction as discovery, so the created id round-trips through refresh.
+        let path = URL(filePath: ServiceScope.userAgent.plistDirectory.path()).appending(path: "\(label).plist").path()
+        guard !discovery.fileManager.fileExists(atPath: path) else { throw ServiceLifecycleError.fileExists(path) }
+        let service = LaunchService(label: label, scope: .userAgent, plistPath: path, document: document)
+        guard try !launchctl.isLoaded(service) else { throw ServiceLifecycleError.labelInUse(label) }
+        try discovery.fileManager.write(LaunchdPlistCodec().encode(document), toFile: path)
+        try launchctl.enable(service)
+        return service
+    }
+
+    /// Unloads the service if loaded, then moves its plist to the Trash. A failed bootout trashes nothing.
+    func deleteUserService(_ service: LaunchService) throws {
+        guard service.scope == .userAgent else { throw ServiceLifecycleError.notEditable }
+        if try launchctl.isLoaded(service) {
+            try launchctl.stop(service)
+        }
+        try discovery.fileManager.trashItem(at: URL(filePath: service.plistPath))
+    }
+}
+
+enum ServiceLifecycleError: LocalizedError, Equatable {
+    case invalidLabel(String)
+    case fileExists(String)
+    case labelInUse(String)
+    case notEditable
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidLabel(let label):
+            return "Label \"\(label)\" may contain only letters, numbers, periods, underscores and hyphens."
+        case .fileExists(let path):
+            return "A file already exists at \(path)."
+        case .labelInUse(let label):
+            return "launchd already has a service labelled \(label)."
+        case .notEditable:
+            return "Only user LaunchAgents can be changed."
+        }
     }
 }
