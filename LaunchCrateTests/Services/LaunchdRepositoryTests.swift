@@ -36,7 +36,8 @@ extension ServiceDiscovery {
         mock(MockDiscoveryFileManager(services: services))
     }
 
-    static func mock(_ fileManager: MockDiscoveryFileManager, lintRunner: ProcessRunning = ProcessRunner()) -> ServiceDiscovery {
+    /// The default lint stub keeps tests from running the real `plutil` on undecodable fixtures.
+    static func mock(_ fileManager: MockDiscoveryFileManager, lintRunner: ProcessRunning = StubProcessRunner(output: ProcessOutput(status: 0, stdout: "", stderr: ""))) -> ServiceDiscovery {
         ServiceDiscovery(fileManager: fileManager, codec: LaunchdPlistCodec(), processRunner: lintRunner)
     }
 }

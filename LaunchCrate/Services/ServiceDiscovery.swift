@@ -36,7 +36,7 @@ struct ServiceDiscovery {
 
     func discoverServices() throws -> [LaunchService] {
         ServiceScope.allCases.flatMap { scope -> [LaunchService] in
-            let directory = scope.plistDirectory.path()
+            let directory = scope.plistDirectory.path(percentEncoded: false)
             let files: [String]
             do {
                 files = try fileManager.contentsOfDirectory(atPath: directory).filter { $0.hasSuffix(".plist") }.sorted()
@@ -45,7 +45,7 @@ struct ServiceDiscovery {
                 return []
             }
             return files.map { name -> LaunchService in
-                let fullPath = URL(filePath: directory).appending(path: name).path()
+                let fullPath = URL(filePath: directory).appending(path: name).path(percentEncoded: false)
                 guard let data = fileManager.contents(atPath: fullPath) else {
                     return malformedService(name: name, scope: scope, path: fullPath, error: "Couldn't read \(fullPath).")
                 }
@@ -65,10 +65,10 @@ struct ServiceDiscovery {
         guard let output = try? processRunner.run("/usr/bin/plutil", arguments: ["-lint", path]), output.status != 0 else { return nil }
         var message = (output.stderr.isEmpty ? output.stdout : output.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
         if message.hasPrefix("\(path): ") { message.removeFirst(path.count + 2) }
-        return message
+        return message.isEmpty ? nil : message
     }
 
-    /// The file name stands in for the label so the id never collides with a parsed service's.
+    /// The file name stands in for the label, keeping the id apart from parsed services unless a label itself ends in `.plist`.
     private func malformedService(name: String, scope: ServiceScope, path: String, error: String) -> LaunchService {
         let document = LaunchdPlistDocument(
             label: name, program: nil, programArguments: [], runAtLoad: false, keepAlive: false, workingDirectory: nil,

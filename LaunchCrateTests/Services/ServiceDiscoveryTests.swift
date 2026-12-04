@@ -104,6 +104,24 @@ final class ServiceDiscoveryTests: XCTestCase {
         XCTAssertEqual(services.first?.lintError, "Couldn't read \(userDir)/gone.plist.")
     }
 
+    func testDiscoverUsesUnencodedPathForFileNamesWithSpaces() throws {
+        let userDir = ServiceScope.userAgent.plistDirectory.path(percentEncoded: false)
+        let path = "\(userDir)/My Agent é.plist"
+        let fileManager = FakeFileManager(filesByDirectory: [userDir: ["My Agent é.plist"]], dataByFile: [path: validPlistData(label: "com.example.spaced")])
+
+        let services = try ServiceDiscovery(fileManager: fileManager, codec: LaunchdPlistCodec(), processRunner: StubProcessRunner(output: ProcessOutput(status: 0, stdout: "", stderr: ""))).discoverServices()
+
+        XCTAssertEqual(services.map(\.label), ["com.example.spaced"])
+        XCTAssertEqual(services.first?.plistPath, path)
+        XCTAssertNil(services.first?.lintError)
+    }
+
+    func testLintMessageIsNilWhenPlutilFailsSilently() {
+        let lint = StubProcessRunner(output: ProcessOutput(status: 1, stdout: "", stderr: "\n"))
+
+        XCTAssertNil(ServiceDiscovery(fileManager: FakeFileManager(filesByDirectory: [:], dataByFile: [:]), codec: LaunchdPlistCodec(), processRunner: lint).lintMessage(forPlistAt: "/tmp/x.plist"))
+    }
+
     func testLintMessageStripsOnlyTheExactPathPrefix() {
         let path = "/tmp/odd: name.plist"
         let lint = StubProcessRunner(output: ProcessOutput(status: 1, stdout: "", stderr: "\(path): Unexpected character: at line 1\n"))

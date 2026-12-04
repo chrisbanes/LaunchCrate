@@ -8,7 +8,8 @@ struct DiagnosticsPanelView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(record.diagnostics.summary).font(.headline)
             Text(record.diagnostics.likelyCause)
-            ForEach(record.diagnostics.logFiles, id: \.path) { file in
+            // Titles are unique; stdout and stderr often share one path.
+            ForEach(record.diagnostics.logFiles, id: \.title) { file in
                 HStack {
                     Text(file.title)
                     Text(file.path).font(.system(.body, design: .monospaced)).textSelection(.enabled)

@@ -9,9 +9,7 @@ struct ServicesTableView: View {
     var body: some View {
         Table(model.visibleRecords, selection: $selectedID) {
             TableColumn("Label", value: \.label)
-            TableColumn("State") { record in
-                if record.lintError != nil { Text("Malformed") } else { ServiceStateLabel(runtime: record.runtime) }
-            }
+            TableColumn("State") { ServiceStateLabel(record: $0) }
             TableColumn("Path") { Text($0.plistPath).font(.system(.body, design: .monospaced)) }
         }
         .searchable(text: $model.searchText)
@@ -22,11 +20,20 @@ struct ServicesTableView: View {
     }
 }
 
-/// Runtime status title plus a "Disabled" badge; shared by the table and the inspector.
+/// Runtime status title plus a "Disabled" badge, or "Malformed" for an unparseable plist; shared by the table and the inspector.
 struct ServiceStateLabel: View {
-    let runtime: ServiceRuntimeState
+    let record: LaunchServiceRecord
+    private var runtime: ServiceRuntimeState { record.runtime }
 
     var body: some View {
+        if record.lintError != nil {
+            Text("Malformed")
+        } else {
+            label
+        }
+    }
+
+    private var label: some View {
         HStack(spacing: 6) {
             Text(runtime.statusTitle)
             if runtime.isDisabled {

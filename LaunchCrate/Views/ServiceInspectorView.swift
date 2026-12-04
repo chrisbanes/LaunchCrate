@@ -50,7 +50,7 @@ struct ServiceInspectorView: View {
                 DiagnosticsPanelView(record: model.record) { model.openLog($0) }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    ServiceStateLabel(runtime: model.record.runtime)
+                    ServiceStateLabel(record: model.record)
                     Text(model.record.diagnostics.summary)
                     Text(model.record.plistPath).font(.system(.body, design: .monospaced))
                 }

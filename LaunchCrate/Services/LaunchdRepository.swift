@@ -53,7 +53,7 @@ struct LaunchdRepository {
         let label = document.label
         guard Self.isValidLabel(label) else { throw ServiceLifecycleError.invalidLabel(label) }
         // Same path construction as discovery, so the created id round-trips through refresh.
-        let path = URL(filePath: ServiceScope.userAgent.plistDirectory.path()).appending(path: "\(label).plist").path()
+        let path = URL(filePath: ServiceScope.userAgent.plistDirectory.path(percentEncoded: false)).appending(path: "\(label).plist").path(percentEncoded: false)
         guard !discovery.fileManager.fileExists(atPath: path) else { throw ServiceLifecycleError.fileExists(path) }
         let service = LaunchService(label: label, scope: .userAgent, plistPath: path, document: document)
         guard try !launchctl.isLoaded(service) else { throw ServiceLifecycleError.labelInUse(label) }
