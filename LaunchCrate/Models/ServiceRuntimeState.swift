@@ -19,3 +19,17 @@ struct ServiceRuntimeState: Equatable {
 
     var isLoaded: Bool { status != .stopped }
 }
+
+extension ServiceRuntimeState {
+    var statusTitle: String {
+        switch status {
+        case .running: "Running"
+        case .idle: "Idle"
+        case .stopped: "Stopped"
+        case .failed:
+            if let lastTerminatingSignal { "Failed (signal \(lastTerminatingSignal))" }
+            else if let lastExitCode { "Failed (exit \(lastExitCode))" }
+            else { "Failed" }
+        }
+    }
+}
