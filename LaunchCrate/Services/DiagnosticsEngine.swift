@@ -4,7 +4,8 @@ struct DiagnosticsEngine {
     var fileExists: (String) -> Bool
 
     func makeDiagnostics(document: LaunchdPlistDocument, runtime: ServiceRuntimeState) -> ServiceDiagnostics {
-        if let program = document.program, !fileExists(program) {
+        let candidatePath = document.program ?? document.programArguments.first
+        if let candidatePath, !candidatePath.isEmpty, !fileExists(candidatePath) {
             return ServiceDiagnostics(
                 summary: "Service failed to start",
                 likelyCause: "The configured executable path does not exist.",

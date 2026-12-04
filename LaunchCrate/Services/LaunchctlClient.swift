@@ -16,23 +16,33 @@ struct LaunchctlClient {
         let domain = domain(for: label, scope: scope)
 
         let output = try processRunner.run("/bin/launchctl", arguments: ["print", domain])
-        let combined = output.stdout + output.stderr
-        let loaded = combined.contains("state = running") || combined.contains("state = waiting")
-        let exitCode = combined
+        let stdout = output.stdout
+        let combined = stdout + output.stderr
+        let loaded = stdout.contains("state = running") || stdout.contains("state = waiting")
+        let exitCode = stdout
             .split(separator: "\n")
             .first(where: { $0.contains("last exit code") })?
             .split(separator: "=")
             .last
             .flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
 
-        let disabled = combined.contains("disabled = true")
+        let disabled = stdout.contains("disabled = true")
+
+        let health: ServiceRuntimeState.Health
+        if loaded {
+            health = .healthy
+        } else if exitCode != nil {
+            health = exitCode == 0 ? .healthy : .failed
+        } else {
+            health = .unknown
+        }
 
         return ServiceRuntimeState(
             isLoaded: loaded,
             isEnabled: !disabled,
             lastExitCode: exitCode,
             rawOutput: combined,
-            health: exitCode == 0 ? .healthy : (exitCode == nil ? .unknown : .failed)
+            health: health
         )
     }
 

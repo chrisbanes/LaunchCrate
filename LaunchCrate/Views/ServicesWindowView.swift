@@ -14,7 +14,9 @@ struct ServicesWindowView: View {
                     PreferencesView(model: prefsModel)
                 }
             } else {
-                ServicesTableView(model: model.listViewModel)
+                ServicesTableView(model: model.listViewModel) { record in
+                    model.selectRecord(record)
+                }
             }
         } detail: {
             if let inspectorModel = model.inspectorViewModel {
@@ -24,7 +26,11 @@ struct ServicesWindowView: View {
             }
         }
         .task {
-            try? await model.refresh()
+            do {
+                try await model.refresh()
+            } catch {
+                model.errorMessage = error.localizedDescription
+            }
             if preferencesModel == nil {
                 preferencesModel = PreferencesViewModel(store: model.preferencesStore)
             }
@@ -32,6 +38,20 @@ struct ServicesWindowView: View {
         .onChange(of: model.sidebarSelection) { _, newValue in
             model.listViewModel.sidebarSelection = newValue
         }
+        .overlay(alignment: .top) {
+            if let message = model.errorMessage {
+                HStack {
+                    Text(message).foregroundStyle(.white)
+                    Spacer()
+                    Button("Dismiss") { model.errorMessage = nil }
+                        .foregroundStyle(.white)
+                }
+                .padding(10)
+                .background(.red.opacity(0.85))
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut, value: model.errorMessage != nil)
         .toolbar {
             ToolbarItem {
                 Button {
@@ -43,9 +63,19 @@ struct ServicesWindowView: View {
         }
         .sheet(isPresented: $showingCreateSheet) {
             CreateServiceView { document in
-                try? model.repository.saveUserAgent(document: document)
-                showingCreateSheet = false
-                Task { try? await model.refresh() }
+                do {
+                    try model.repository.saveUserService(document: document)
+                    showingCreateSheet = false
+                    Task {
+                        do {
+                            try await model.refresh()
+                        } catch {
+                            model.errorMessage = error.localizedDescription
+                        }
+                    }
+                } catch {
+                    model.errorMessage = error.localizedDescription
+                }
             }
             .frame(minWidth: 960, minHeight: 640)
         }

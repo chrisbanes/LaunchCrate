@@ -1,10 +1,10 @@
 import Foundation
 
 struct LaunchdRepository {
-    var discovery: ServiceDiscovery
-    var launchctl: LaunchctlClient
-    var diagnostics: DiagnosticsEngine
-    var privilegePolicy: PrivilegePolicy
+    let discovery: ServiceDiscovery
+    let launchctl: LaunchctlClient
+    let diagnostics: DiagnosticsEngine
+    let privilegePolicy: PrivilegePolicy
 
     func refreshServices() async throws -> [LaunchServiceRecord] {
         let services = try discovery.discoverServices()
@@ -20,8 +20,12 @@ struct LaunchdRepository {
         }
     }
 
-    func saveUserAgent(document: LaunchdPlistDocument) throws {
-        let url = ServiceScope.userAgent.plistDirectory.appending(path: "\(document.label).plist")
+    func saveUserService(document: LaunchdPlistDocument) throws {
+        let label = document.label
+        guard !label.contains("/"), !label.contains("..") else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let url = ServiceScope.userAgent.plistDirectory.appending(path: "\(label).plist")
         let data = try LaunchdPlistCodec().encode(document)
         try data.write(to: url, options: .atomic)
     }

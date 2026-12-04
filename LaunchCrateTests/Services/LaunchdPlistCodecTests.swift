@@ -95,6 +95,48 @@ final class LaunchdPlistCodecTests: XCTestCase {
         XCTAssertTrue(document.keepAlive)
         XCTAssertNil(document.unmappedValues["KeepAlive"])
     }
+
+    func testDecodeMissingLabelThrows() {
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>ProgramArguments</key>
+            <array><string>/usr/bin/true</string></array>
+        </dict>
+        </plist>
+        """
+
+        XCTAssertThrowsError(try LaunchdPlistCodec().decode(Data(plist.utf8)))
+    }
+
+    func testDecodeEmptyLabelThrows() {
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>Label</key>
+            <string>   </string>
+        </dict>
+        </plist>
+        """
+
+        XCTAssertThrowsError(try LaunchdPlistCodec().decode(Data(plist.utf8)))
+    }
+
+    func testDecodeNonDictRootThrows() {
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <array><string>not a dict</string></array>
+        </plist>
+        """
+
+        XCTAssertThrowsError(try LaunchdPlistCodec().decode(Data(plist.utf8)))
+    }
 }
 
 final class ServiceScopeTests: XCTestCase {

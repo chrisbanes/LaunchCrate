@@ -2,7 +2,9 @@ import Foundation
 
 struct LaunchdPlistCodec {
     func decode(_ data: Data) throws -> LaunchdPlistDocument {
-        let root = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] ?? [:]
+        guard let root = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Plist root is not a dictionary"))
+        }
         let knownKeys: Set<String> = [
             "Label", "Program", "ProgramArguments", "RunAtLoad", "KeepAlive", "WorkingDirectory",
             "EnvironmentVariables", "StandardOutPath", "StandardErrorPath", "StartInterval"
@@ -10,20 +12,25 @@ struct LaunchdPlistCodec {
 
         var unknown = root
             .filter { !knownKeys.contains($0.key) }
-            .compactMapValues { $0 as? AnyHashable }
+            .compactMapValues { ($0 as? AnyHashable).map(AnyEquatable.init) }
 
         let keepAlive: Bool
         if let boolValue = root["KeepAlive"] as? Bool {
             keepAlive = boolValue
         } else if let keepAliveValue = root["KeepAlive"], let hashable = keepAliveValue as? AnyHashable {
-            unknown["KeepAlive"] = hashable
+            unknown["KeepAlive"] = AnyEquatable(hashable)
             keepAlive = false
         } else {
             keepAlive = false
         }
 
+        let labelValue = root["Label"] as? String
+        guard let labelValue, !labelValue.trimmingCharacters(in: .whitespaces).isEmpty else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Missing or empty Label key"))
+        }
+
         return LaunchdPlistDocument(
-            label: root["Label"] as? String ?? "",
+            label: labelValue,
             program: root["Program"] as? String,
             programArguments: root["ProgramArguments"] as? [String] ?? [],
             runAtLoad: root["RunAtLoad"] as? Bool ?? false,

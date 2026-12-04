@@ -4,14 +4,19 @@ import XCTest
 private final class FakeFileManager: FileManaging {
     let filesByDirectory: [String: [String]]
     let dataByFile: [String: Data]
+    let inaccessibleDirectories: Set<String>
 
-    init(filesByDirectory: [String: [String]], dataByFile: [String: Data]) {
+    init(filesByDirectory: [String: [String]], dataByFile: [String: Data], inaccessibleDirectories: Set<String> = []) {
         self.filesByDirectory = filesByDirectory
         self.dataByFile = dataByFile
+        self.inaccessibleDirectories = inaccessibleDirectories
     }
 
     func contentsOfDirectory(atPath path: String) throws -> [String] {
-        filesByDirectory[path, default: []].map { URL(filePath: $0).lastPathComponent }
+        if inaccessibleDirectories.contains(path) {
+            throw NSError(domain: "FakeFileManager", code: 13, userInfo: [NSLocalizedDescriptionKey: "Permission denied"])
+        }
+        return filesByDirectory[path, default: []].map { URL(filePath: $0).lastPathComponent }
     }
 
     func contents(atPath path: String) -> Data? {
@@ -42,6 +47,24 @@ final class ServiceDiscoveryTests: XCTestCase {
 
         XCTAssertEqual(services.map(\.scope), [.userAgent, .localAgent, .systemDaemon])
         XCTAssertEqual(services.map(\.label), ["com.example.user", "com.example.shared", "com.example.daemon"])
+    }
+
+    func testDiscoverSkipsInaccessibleDirectory() throws {
+        let userDir = ServiceScope.userAgent.plistDirectory.path()
+        let fileManager = FakeFileManager(
+            filesByDirectory: [
+                userDir: ["com.example.user.plist"]
+            ],
+            dataByFile: [
+                "\(userDir)/com.example.user.plist": validPlistData(label: "com.example.user")
+            ],
+            inaccessibleDirectories: [ServiceScope.localAgent.plistDirectory.path(), ServiceScope.systemDaemon.plistDirectory.path()]
+        )
+
+        let services = try ServiceDiscovery(fileManager: fileManager, codec: LaunchdPlistCodec()).discoverServices()
+
+        XCTAssertEqual(services.count, 1)
+        XCTAssertEqual(services.first?.scope, .userAgent)
     }
 }
 

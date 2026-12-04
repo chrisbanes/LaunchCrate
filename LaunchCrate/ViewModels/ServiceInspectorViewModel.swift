@@ -30,8 +30,19 @@ final class ServiceInspectorViewModel {
         return "Control actions are unavailable for this scope until privileged support is implemented."
     }
 
+    enum ActionError: LocalizedError {
+        case controlUnavailable
+
+        var errorDescription: String? {
+            switch self {
+            case .controlUnavailable:
+                return "Control actions are unavailable for this scope."
+            }
+        }
+    }
+
     func perform(_ action: Action) throws {
-        guard record.canControl else { return }
+        guard record.canControl else { throw ActionError.controlUnavailable }
         switch action {
         case .enable:
             try launchctl?.enable(label: record.label, scope: record.scope)
