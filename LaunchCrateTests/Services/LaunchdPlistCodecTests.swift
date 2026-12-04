@@ -109,9 +109,40 @@ final class LaunchdPlistCodecTests: XCTestCase {
 
         let root = try parsedRoot(try codec.encode(document))
 
-        XCTAssertEqual(root["RunAtLoad"] as? Bool, true)
-        XCTAssertEqual(root["EnvironmentVariables"] as? [String: String], ["K": "V"])
-        XCTAssertNil(root["KeepAlive"])
+        XCTAssertEqual(propertyListDifferences(
+            ["Label": "com.example.absentdefaults", "ProgramArguments": ["/usr/bin/true"],
+             "RunAtLoad": true, "EnvironmentVariables": ["K": "V"]] as [String: Any],
+            root
+        ), [])
+    }
+
+    func testEditedMistypedKnownKeyIsWritten() throws {
+        let codec = LaunchdPlistCodec()
+        var document = try codec.decode(try fixtureData(named: "mistyped-known-keys-agent"))
+        document.runAtLoad = true
+
+        let root = try parsedRoot(try codec.encode(document))
+
+        XCTAssertEqual(propertyListDifferences(true, root["RunAtLoad"] as Any), [])
+        XCTAssertEqual(root["StartInterval"] as? String, "60")
+    }
+
+    func testReassigningEveryFieldKeepsSourceExactly() throws {
+        let codec = LaunchdPlistCodec()
+        for name in ["valid-user-agent", "absent-defaults-agent", "empty-collections-agent", "mistyped-known-keys-agent"] {
+            let data = try fixtureData(named: name)
+            let d = try codec.decode(data)
+            // Mirrors ServiceEditorViewModel.builtDocument, which rebuilds every guided field on save.
+            let rebuilt = LaunchdPlistDocument(
+                label: d.label, program: d.program, programArguments: d.programArguments, runAtLoad: d.runAtLoad,
+                keepAlive: d.keepAlive, workingDirectory: d.workingDirectory, environmentVariables: d.environmentVariables,
+                standardOutPath: d.standardOutPath, standardErrorPath: d.standardErrorPath,
+                startInterval: d.startInterval, unmappedValues: d.unmappedValues, sourceProperties: d.sourceProperties
+            )
+            let original = try PropertyListSerialization.propertyList(from: data, format: nil)
+            let roundTripped = try PropertyListSerialization.propertyList(from: try codec.encode(rebuilt), format: nil)
+            XCTAssertEqual(propertyListDifferences(original, roundTripped), [], name)
+        }
     }
 
     func testClearedOptionalIsRemoved() throws {
@@ -162,9 +193,9 @@ final class LaunchdPlistCodecTests: XCTestCase {
 
         let root = try parsedRoot(try LaunchdPlistCodec().encode(document))
 
-        XCTAssertEqual(Set(root.keys), ["Label", "RunAtLoad", "KeepAlive"])
-        XCTAssertEqual(root["RunAtLoad"] as? Bool, false)
-        XCTAssertEqual(root["KeepAlive"] as? Bool, false)
+        XCTAssertEqual(propertyListDifferences(
+            ["Label": "com.example.new", "RunAtLoad": false, "KeepAlive": false] as [String: Any], root
+        ), [])
     }
 
     func testDecodeKeepAliveBoolWorks() throws {

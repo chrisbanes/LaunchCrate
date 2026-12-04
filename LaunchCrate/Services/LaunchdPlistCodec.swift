@@ -75,8 +75,8 @@ struct LaunchdPlistCodec {
         baseline: LaunchdPlistDocument
     ) {
         func sync<T: Equatable>(_ key: String, _ value: T?, _ original: T?) {
-            if document.unmappedValues[key] != nil { return }
-            if value == original && baseline.unmappedValues[key] == nil { return }
+            // An unchanged field keeps the source key; an edited one overwrites it, even a mistyped one.
+            if value == original && (document.unmappedValues[key] != nil || baseline.unmappedValues[key] == nil) { return }
             if let value { root[key] = value } else { root.removeObject(forKey: key) }
         }
         func nonEmpty<C: Collection>(_ collection: C) -> C? { collection.isEmpty ? nil : collection }

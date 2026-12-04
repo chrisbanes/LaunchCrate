@@ -34,8 +34,9 @@ func propertyListDifferences(_ original: Any, _ roundTripped: Any, path: String 
         }
         return differences
     default:
-        return scalarDescription(original) == scalarDescription(roundTripped)
-            ? [] : ["\(location): value changed \(scalarDescription(original)) -> \(scalarDescription(roundTripped))"]
+        // Kinds already match, so `isEqual` cannot equate bool, int and real here.
+        return (original as AnyObject).isEqual(roundTripped)
+            ? [] : ["\(location): value changed \(original) -> \(roundTripped)"]
     }
 }
 
@@ -52,8 +53,4 @@ private func propertyListKind(_ value: Any) -> String {
     if value is [Any] { return "array" }
     if value is [String: Any] { return "dict" }
     return "other(\(type(of: value)))"
-}
-
-private func scalarDescription(_ value: Any) -> String {
-    "\(value)"
 }
