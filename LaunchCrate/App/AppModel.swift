@@ -65,6 +65,7 @@ final class AppModel {
     }
 
     /// Runs a control action on the selected service, then refreshes whether or not it failed.
+    @MainActor
     func perform(_ action: ServiceInspectorViewModel.Action) async {
         let inspector = inspectorViewModel
         var failure: Error?

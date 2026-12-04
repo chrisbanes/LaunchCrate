@@ -196,6 +196,18 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(model.inspectorViewModel?.actionFailure)
     }
 
+    func testPerformRunsLaunchctlOnMainThread() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a"], loaded: true)
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[0])
+        let callsBefore = runner.calls.count
+
+        await model.perform(.restart)
+
+        let index = try XCTUnwrap(runner.calls[callsBefore...].firstIndex { $0.first == "kickstart" })
+        XCTAssertTrue(runner.onMainThread[index])
+    }
+
     func testPerformRefreshesListAndInspector() async throws {
         let (model, _, runner) = lifecycleModel(["com.example.a", "com.example.b"], loaded: true)
         runner.printFixture = ("launchctl-print-running", 0)
