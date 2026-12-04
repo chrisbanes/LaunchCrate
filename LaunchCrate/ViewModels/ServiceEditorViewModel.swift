@@ -19,7 +19,7 @@ final class ServiceEditorViewModel {
         self.privilegePolicy = privilegePolicy
         self.label = record?.document.label ?? ""
         self.program = record?.document.program ?? ""
-        self.arguments = record?.document.programArguments.joined(separator: " ") ?? ""
+        self.arguments = record?.document.programArguments.map(Self.quoteArgument).joined(separator: " ") ?? ""
         self.runAtLoad = record?.document.runAtLoad ?? true
         self.keepAlive = record?.document.keepAlive ?? false
         self.standardOutPath = record?.document.standardOutPath ?? ""
@@ -49,19 +49,64 @@ final class ServiceEditorViewModel {
     }
 
     var builtDocument: LaunchdPlistDocument {
-        let argumentsList = arguments.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-        return LaunchdPlistDocument(
-            label: label,
-            program: program,
-            programArguments: argumentsList,
-            runAtLoad: runAtLoad,
-            keepAlive: keepAlive,
-            workingDirectory: nil,
-            environmentVariables: [:],
-            standardOutPath: standardOutPath.isEmpty ? nil : standardOutPath,
-            standardErrorPath: standardErrorPath.isEmpty ? nil : standardErrorPath,
-            startInterval: nil,
-            unmappedValues: existingRecord?.document.unmappedValues ?? [:]
+        // Start from the existing document so fields the editor doesn't expose survive a save.
+        var document = existingRecord?.document ?? LaunchdPlistDocument(
+            label: "", program: nil, programArguments: [], runAtLoad: false, keepAlive: false,
+            workingDirectory: nil, environmentVariables: [:], standardOutPath: nil, standardErrorPath: nil,
+            startInterval: nil, unmappedValues: [:]
         )
+        document.label = label
+        document.program = program
+        document.programArguments = parseArguments(arguments)
+        document.runAtLoad = runAtLoad
+        document.keepAlive = keepAlive
+        document.standardOutPath = standardOutPath.isEmpty ? nil : standardOutPath
+        document.standardErrorPath = standardErrorPath.isEmpty ? nil : standardErrorPath
+        return document
+    }
+
+    /// Inverse of `parseArguments`: single-quotes any argument the parser would otherwise reinterpret.
+    private static func quoteArgument(_ arg: String) -> String {
+        guard arg.isEmpty || arg.contains(where: { " \t\"'\\".contains($0) }) else { return arg }
+        let escaped = arg.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
+        return "'\(escaped)'"
+    }
+
+    private func parseArguments(_ input: String) -> [String] {
+        var result: [String] = []
+        var current = ""
+        var quoteChar: Character?
+        var quoted = false // a quoted word counts even when empty, e.g. ''
+        var iterator = input.makeIterator()
+        while let char = iterator.next() {
+            if char == "\\" {
+                guard let next = iterator.next() else { break }
+                if quoteChar != nil && next != quoteChar && next != "\\" {
+                    current.append(char)
+                }
+                current.append(next)
+            } else if let openQuote = quoteChar {
+                if char == openQuote {
+                    quoteChar = nil
+                } else {
+                    current.append(char)
+                }
+            } else if char == "\"" || char == "'" {
+                quoteChar = char
+                quoted = true
+            } else if char == " " || char == "\t" {
+                if quoted || !current.isEmpty {
+                    result.append(current)
+                    current = ""
+                    quoted = false
+                }
+            } else {
+                current.append(char)
+            }
+        }
+        if quoted || !current.isEmpty {
+            result.append(current)
+        }
+        return result
     }
 }

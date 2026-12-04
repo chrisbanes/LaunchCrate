@@ -33,25 +33,24 @@ extension LaunchctlClient {
     }
 }
 
+func mockDocument(label: String = "com.example.test") -> LaunchdPlistDocument {
+    LaunchdPlistDocument(
+        label: label, program: "/usr/bin/true", programArguments: ["/usr/bin/true"],
+        runAtLoad: true, keepAlive: false, workingDirectory: nil, environmentVariables: [:],
+        standardOutPath: nil, standardErrorPath: nil, startInterval: nil, unmappedValues: [:]
+    )
+}
+
+func mockServices(_ labels: [String]) -> [LaunchService] {
+    labels.map { label in
+        let dir = ServiceScope.userAgent.plistDirectory.path()
+        return LaunchService(label: label, scope: .userAgent, plistPath: "\(dir)/\(label).plist", document: mockDocument(label: label))
+    }
+}
+
 final class LaunchdRepositoryTests: XCTestCase {
     func testRefreshServicesCombinesDiscoveryRuntimeAndDiagnostics() async throws {
-        let userDir = ServiceScope.userAgent.plistDirectory.path()
-        let plistPath = "\(userDir)/com.example.user.plist"
-        let document = LaunchdPlistDocument(
-            label: "com.example.user",
-            program: "/usr/bin/true",
-            programArguments: ["/usr/bin/true"],
-            runAtLoad: true,
-            keepAlive: false,
-            workingDirectory: nil,
-            environmentVariables: [:],
-            standardOutPath: nil,
-            standardErrorPath: nil,
-            startInterval: nil,
-            unmappedValues: [:]
-        )
-
-        let discovered = [LaunchService(label: "com.example.user", scope: .userAgent, plistPath: plistPath, document: document)]
+        let discovered = mockServices(["com.example.user"])
         let repository = LaunchdRepository(
             discovery: .mock(services: discovered),
             launchctl: .mock(state: .init(isLoaded: true, isEnabled: true, lastExitCode: 0, rawOutput: "state = running\nlast exit code = 0\ndisabled = false\n", health: .healthy)),
@@ -66,23 +65,7 @@ final class LaunchdRepositoryTests: XCTestCase {
     }
 
     func testRefreshServicesSetsPrivilegesCorrectly() async throws {
-        let userDir = ServiceScope.userAgent.plistDirectory.path()
-        let plistPath = "\(userDir)/com.example.user.plist"
-        let document = LaunchdPlistDocument(
-            label: "com.example.user",
-            program: "/usr/bin/true",
-            programArguments: ["/usr/bin/true"],
-            runAtLoad: true,
-            keepAlive: false,
-            workingDirectory: nil,
-            environmentVariables: [:],
-            standardOutPath: nil,
-            standardErrorPath: nil,
-            startInterval: nil,
-            unmappedValues: [:]
-        )
-
-        let discovered = [LaunchService(label: "com.example.user", scope: .userAgent, plistPath: plistPath, document: document)]
+        let discovered = mockServices(["com.example.user"])
         let repository = LaunchdRepository(
             discovery: .mock(services: discovered),
             launchctl: .mock(state: .init(isLoaded: true, isEnabled: true, lastExitCode: 0, rawOutput: "state = running\nlast exit code = 0\ndisabled = false\n", health: .healthy)),

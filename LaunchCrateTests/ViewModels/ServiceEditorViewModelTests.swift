@@ -17,4 +17,43 @@ final class ServiceEditorViewModelTests: XCTestCase {
 
         XCTAssertEqual(model.scopeWarning, "System services are read-only until privileged support is implemented.")
     }
+
+    private func record(editing edit: (inout LaunchdPlistDocument) -> Void) -> LaunchServiceRecord {
+        let base = sampleRecord(label: "com.example.test")
+        var document = base.document
+        edit(&document)
+        return LaunchService(label: base.label, scope: base.scope, plistPath: base.plistPath, document: document)
+            .with(runtime: base.runtime, diagnostics: base.diagnostics, canEdit: base.canEdit, canControl: base.canControl)
+    }
+
+    func testArgumentsRoundTripWithSpaces() {
+        let record = record { $0.programArguments = ["/usr/bin/env", "swift", "run", "my tool"] }
+        let model = ServiceEditorViewModel(record: record, privilegePolicy: PrivilegePolicy())
+
+        XCTAssertTrue(model.arguments.contains("'my tool'"))
+        XCTAssertEqual(model.builtDocument.programArguments, ["/usr/bin/env", "swift", "run", "my tool"])
+    }
+
+    func testArgumentsWithMetacharactersRoundTripUnchanged() {
+        let original = ["/bin/sh", "-c", #"grep '\d+' "x""#, "", #"a\b"#, #"it's"#, "unmatched\"quote", "tab\there"]
+        let model = ServiceEditorViewModel(record: record { $0.programArguments = original }, privilegePolicy: PrivilegePolicy())
+
+        XCTAssertEqual(model.builtDocument.programArguments, original)
+    }
+
+    func testArgumentsHandlesEscapedQuotes() {
+        let model = ServiceEditorViewModel(record: nil, privilegePolicy: PrivilegePolicy())
+        model.label = "test"
+        model.program = "/usr/bin/true"
+        model.arguments = #"arg1 "arg two" 'arg three' arg\"four"#
+
+        XCTAssertEqual(model.builtDocument.programArguments, ["arg1", "arg two", "arg three", "arg\"four"])
+    }
+
+    func testStartIntervalPreservedFromExistingRecord() {
+        let record = record { $0.startInterval = 300 }
+        let model = ServiceEditorViewModel(record: record, privilegePolicy: PrivilegePolicy())
+
+        XCTAssertEqual(model.builtDocument.startInterval, 300)
+    }
 }

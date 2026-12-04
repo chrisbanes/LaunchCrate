@@ -202,4 +202,38 @@ final class LaunchctlClientTests: XCTestCase {
 
         XCTAssertTrue(policy.canControl(scope: .userAgent))
     }
+
+    func testLoadedWithNonZeroExitCodeReportsHealthy() throws {
+        let label = "com.example.crashing"
+        let runner = StubProcessRunner(outputs: [
+            ["/bin/launchctl", "print", userDomain(for: label)]: ProcessOutput(
+                status: 0,
+                stdout: "state = running\nlast exit code = 78\ndisabled = false\n",
+                stderr: ""
+            )
+        ])
+
+        let state = try LaunchctlClient(processRunner: runner).status(for: label, scope: .userAgent)
+
+        XCTAssertTrue(state.isLoaded)
+        XCTAssertEqual(state.health, .healthy)
+        XCTAssertEqual(state.lastExitCode, 78)
+    }
+
+    func testStatusParsesStdoutOnly() throws {
+        let label = "com.example.stderr"
+        let runner = StubProcessRunner(outputs: [
+            ["/bin/launchctl", "print", userDomain(for: label)]: ProcessOutput(
+                status: 0,
+                stdout: "state = waiting\nlast exit code = 0\ndisabled = false\n",
+                stderr: "warning: some stderr noise\n"
+            )
+        ])
+
+        let state = try LaunchctlClient(processRunner: runner).status(for: label, scope: .userAgent)
+
+        XCTAssertTrue(state.isLoaded)
+        XCTAssertTrue(state.isEnabled)
+        XCTAssertEqual(state.health, .healthy)
+    }
 }

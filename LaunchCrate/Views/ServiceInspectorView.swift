@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ServiceInspectorView: View {
     @Bindable var model: ServiceInspectorViewModel
+    @State private var actionError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -9,12 +10,15 @@ struct ServiceInspectorView: View {
             if let warningBanner = model.warningBanner {
                 Text(warningBanner).foregroundStyle(.orange)
             }
+            if let actionError {
+                Text(actionError).foregroundStyle(.red)
+            }
             HStack {
-                Button("Enable") { try? model.perform(.enable) }
-                Button("Disable") { try? model.perform(.disable) }
-                Button("Start") { try? model.perform(.start) }
-                Button("Stop") { try? model.perform(.stop) }
-                Button("Restart") { try? model.perform(.restart) }
+                Button("Enable") { perform(.enable) }
+                Button("Disable") { perform(.disable) }
+                Button("Start") { perform(.start) }
+                Button("Stop") { perform(.stop) }
+                Button("Restart") { perform(.restart) }
             }
             Picker("Tab", selection: $model.selectedTab) {
                 Text("Overview").tag(ServiceInspectorViewModel.Tab.overview)
@@ -33,5 +37,14 @@ struct ServiceInspectorView: View {
             Spacer()
         }
         .padding(24)
+    }
+
+    private func perform(_ action: ServiceInspectorViewModel.Action) {
+        do {
+            try model.perform(action)
+            actionError = nil
+        } catch {
+            actionError = error.localizedDescription
+        }
     }
 }

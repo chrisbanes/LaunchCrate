@@ -13,5 +13,7 @@ struct PreferencesView: View {
             }
         }
         .padding(24)
+        .onChange(of: model.showAdvancedFields) { model.save() }
+        .onChange(of: model.sortMode) { model.save() }
     }
 }
