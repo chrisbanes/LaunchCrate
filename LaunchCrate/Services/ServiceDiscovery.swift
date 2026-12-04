@@ -19,7 +19,7 @@ struct ServiceDiscovery {
     }
 
     func discoverServices() throws -> [LaunchService] {
-        try ServiceScope.allCases.flatMap { scope -> [LaunchService] in
+        ServiceScope.allCases.flatMap { scope -> [LaunchService] in
             let directory = scope.plistDirectory.path()
             let files: [String]
             do {
@@ -28,10 +28,16 @@ struct ServiceDiscovery {
                 logger.warning("Skipping \(scope.rawValue) scope: unable to read \(directory): \(error.localizedDescription)")
                 return []
             }
-            return try files.compactMap { name -> LaunchService? in
+            return files.compactMap { name -> LaunchService? in
                 let fullPath = URL(filePath: directory).appending(path: name).path()
                 guard let data = fileManager.contents(atPath: fullPath) else { return nil }
-                let document = try codec.decode(data)
+                let document: LaunchdPlistDocument
+                do {
+                    document = try codec.decode(data)
+                } catch {
+                    logger.warning("Skipping \(fullPath): \(error.localizedDescription)")
+                    return nil
+                }
                 return LaunchService(label: document.label, scope: scope, plistPath: fullPath, document: document)
             }
         }

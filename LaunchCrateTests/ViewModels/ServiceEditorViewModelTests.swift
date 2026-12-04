@@ -30,8 +30,15 @@ final class ServiceEditorViewModelTests: XCTestCase {
         let record = record { $0.programArguments = ["/usr/bin/env", "swift", "run", "my tool"] }
         let model = ServiceEditorViewModel(record: record, privilegePolicy: PrivilegePolicy())
 
-        XCTAssertTrue(model.arguments.contains("\"my tool\""))
+        XCTAssertTrue(model.arguments.contains("'my tool'"))
         XCTAssertEqual(model.builtDocument.programArguments, ["/usr/bin/env", "swift", "run", "my tool"])
+    }
+
+    func testArgumentsWithMetacharactersRoundTripUnchanged() {
+        let original = ["/bin/sh", "-c", #"grep '\d+' "x""#, "", #"a\b"#, #"it's"#, "unmatched\"quote", "tab\there"]
+        let model = ServiceEditorViewModel(record: record { $0.programArguments = original }, privilegePolicy: PrivilegePolicy())
+
+        XCTAssertEqual(model.builtDocument.programArguments, original)
     }
 
     func testArgumentsHandlesEscapedQuotes() {

@@ -19,9 +19,7 @@ final class ServiceEditorViewModel {
         self.privilegePolicy = privilegePolicy
         self.label = record?.document.label ?? ""
         self.program = record?.document.program ?? ""
-        self.arguments = record?.document.programArguments.map { arg in
-            arg.contains(" ") ? "\"\(arg)\"" : arg
-        }.joined(separator: " ") ?? ""
+        self.arguments = record?.document.programArguments.map(Self.quoteArgument).joined(separator: " ") ?? ""
         self.runAtLoad = record?.document.runAtLoad ?? true
         self.keepAlive = record?.document.keepAlive ?? false
         self.standardOutPath = record?.document.standardOutPath ?? ""
@@ -67,10 +65,18 @@ final class ServiceEditorViewModel {
         return document
     }
 
+    /// Inverse of `parseArguments`: single-quotes any argument the parser would otherwise reinterpret.
+    private static func quoteArgument(_ arg: String) -> String {
+        guard arg.isEmpty || arg.contains(where: { " \t\"'\\".contains($0) }) else { return arg }
+        let escaped = arg.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
+        return "'\(escaped)'"
+    }
+
     private func parseArguments(_ input: String) -> [String] {
         var result: [String] = []
         var current = ""
         var quoteChar: Character?
+        var quoted = false // a quoted word counts even when empty, e.g. ''
         var iterator = input.makeIterator()
         while let char = iterator.next() {
             if char == "\\" {
@@ -87,16 +93,18 @@ final class ServiceEditorViewModel {
                 }
             } else if char == "\"" || char == "'" {
                 quoteChar = char
+                quoted = true
             } else if char == " " || char == "\t" {
-                if !current.isEmpty {
+                if quoted || !current.isEmpty {
                     result.append(current)
                     current = ""
+                    quoted = false
                 }
             } else {
                 current.append(char)
             }
         }
-        if !current.isEmpty {
+        if quoted || !current.isEmpty {
             result.append(current)
         }
         return result

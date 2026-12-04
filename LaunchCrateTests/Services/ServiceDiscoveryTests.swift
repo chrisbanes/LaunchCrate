@@ -49,6 +49,21 @@ final class ServiceDiscoveryTests: XCTestCase {
         XCTAssertEqual(services.map(\.label), ["com.example.user", "com.example.shared", "com.example.daemon"])
     }
 
+    func testDiscoverSkipsUndecodablePlist() throws {
+        let userDir = ServiceScope.userAgent.plistDirectory.path()
+        let fileManager = FakeFileManager(
+            filesByDirectory: [userDir: ["bad.plist", "com.example.good.plist"]],
+            dataByFile: [
+                "\(userDir)/bad.plist": validPlistData(label: ""),
+                "\(userDir)/com.example.good.plist": validPlistData(label: "com.example.good")
+            ]
+        )
+
+        let services = try ServiceDiscovery(fileManager: fileManager, codec: LaunchdPlistCodec()).discoverServices()
+
+        XCTAssertEqual(services.map(\.label), ["com.example.good"])
+    }
+
     func testDiscoverSkipsInaccessibleDirectory() throws {
         let userDir = ServiceScope.userAgent.plistDirectory.path()
         let fileManager = FakeFileManager(
