@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 @Observable
@@ -17,12 +17,19 @@ final class ServiceInspectorViewModel {
     }
 
     private let launchctl: LaunchctlClient?
+    private let workspace: WorkspaceOpening
     var record: LaunchServiceRecord
     var selectedTab: Tab = .overview
+    private(set) var fileActionError: String?
 
-    init(record: LaunchServiceRecord, launchctl: LaunchctlClient? = nil) {
+    init(record: LaunchServiceRecord, launchctl: LaunchctlClient? = nil, workspace: WorkspaceOpening = NSWorkspace.shared) {
         self.record = record
         self.launchctl = launchctl
+        self.workspace = workspace
+    }
+
+    func openLog(_ file: LogFile) {
+        fileActionError = workspace.open(URL(filePath: file.path)) ? nil : "Couldn't open \(file.path)."
     }
 
     var warningBanner: String? {

@@ -45,4 +45,28 @@ final class ServiceInspectorViewModelTests: XCTestCase {
 
         XCTAssertEqual(model.warningBanner, "This plist can't be parsed, so it can't be controlled or edited.")
     }
+
+    func testOpenLogOpensConfiguredFile() {
+        let workspace = RecordingWorkspace()
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "com.example.user"), workspace: workspace)
+
+        model.openLog(LogFile(title: "Standard output", path: "/tmp/out.log", exists: true))
+
+        XCTAssertEqual(workspace.opened, [URL(filePath: "/tmp/out.log")])
+        XCTAssertNil(model.fileActionError)
+    }
+
+    func testOpenLogReportsFailure() {
+        let workspace = RecordingWorkspace()
+        workspace.openResult = false
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "com.example.user"), workspace: workspace)
+        let log = LogFile(title: "Standard output", path: "/tmp/out.log", exists: true)
+
+        model.openLog(log)
+        XCTAssertEqual(model.fileActionError, "Couldn't open /tmp/out.log.")
+
+        workspace.openResult = true
+        model.openLog(log)
+        XCTAssertNil(model.fileActionError)
+    }
 }

@@ -16,6 +16,9 @@ struct ServiceInspectorView: View {
             if let actionError {
                 Text(actionError).foregroundStyle(.red)
             }
+            if let fileActionError = model.fileActionError {
+                Text(fileActionError).foregroundStyle(.red)
+            }
             HStack {
                 Button("Enable") { perform(.enable) }
                 Button("Disable") { perform(.disable) }
@@ -41,7 +44,7 @@ struct ServiceInspectorView: View {
             .pickerStyle(.segmented)
 
             if model.selectedTab == .diagnostics {
-                DiagnosticsPanelView(record: model.record)
+                DiagnosticsPanelView(record: model.record) { model.openLog($0) }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ServiceStateLabel(runtime: model.record.runtime)
