@@ -232,6 +232,20 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.b")
     }
 
+    func testPerformFailureSurvivesServiceDisappearingOnRefresh() async throws {
+        let (model, files, runner) = lifecycleModel(["com.example.a", "com.example.b"], loaded: true)
+        runner.subcommandOutputs["kickstart"] = ProcessOutput(status: 113, stdout: "", stderr: try launchctlFixture("launchctl-kickstart-not-found"))
+        try await model.refresh()
+        let record = model.listViewModel.records[1]
+        model.selectRecord(record)
+        _ = try files.trashItem(at: URL(filePath: record.plistPath))
+
+        await model.perform(.restart)
+
+        XCTAssertEqual(model.errorMessage, "Couldn't restart: service not found in your session")
+        XCTAssertFalse(model.listViewModel.records.contains { $0.id == record.id })
+    }
+
     func testSaveFailureReportsOnInspector() async throws {
         let (model, _, runner) = lifecycleModel(["com.example.a"], loaded: true)
         runner.subcommandOutputs["bootstrap"] = ProcessOutput(status: 5, stdout: "", stderr: "Bootstrap failed: 5: Input/output error")

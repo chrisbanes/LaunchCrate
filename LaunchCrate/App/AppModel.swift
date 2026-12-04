@@ -66,8 +66,17 @@ final class AppModel {
 
     /// Runs a control action on the selected service, then refreshes whether or not it failed.
     func perform(_ action: ServiceInspectorViewModel.Action) async {
-        inspectorViewModel?.run(action)
+        let inspector = inspectorViewModel
+        var failure: Error?
+        do { try inspector?.perform(action) } catch { failure = error }
         await refreshReportingErrors()
+        guard let id = inspector?.record.id else { return }
+        if let failure {
+            // Reported after the refresh so it survives the service disappearing from the list.
+            reportFailure(failure, verb: action.verb, recordID: id)
+        } else if inspectorViewModel?.record.id == id {
+            inspectorViewModel?.clearActionFailure()
+        }
     }
 
     /// Shows a failure on the inspector of `recordID`, or on the window banner when that service isn't selected.

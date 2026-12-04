@@ -85,15 +85,6 @@ final class ServiceInspectorViewModel {
         }
     }
 
-    func run(_ action: Action) {
-        do {
-            try perform(action)
-            actionFailure = nil
-        } catch {
-            reportFailure(error, verb: action.verb)
-        }
-    }
-
     func reportFailure(_ error: Error, verb: String) {
         actionFailure = ActionFailure(verb: verb, error: error)
     }

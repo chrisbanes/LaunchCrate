@@ -94,53 +94,13 @@ final class ServiceInspectorViewModelTests: XCTestCase {
 
     // MARK: - Action banner
 
-    private let target = "gui/\(getuid())/com.example.user"
-
-    private func failingRestartModel() throws -> (ServiceInspectorViewModel, FixtureProcessRunner) {
-        let runner = FixtureProcessRunner()
-        runner.subcommandOutputs["kickstart"] = ProcessOutput(status: 113, stdout: "", stderr: try launchctlFixture("launchctl-kickstart-not-found"))
-        let model = ServiceInspectorViewModel(record: sampleRecord(label: "com.example.user"), launchctl: LaunchctlClient(processRunner: runner))
-        return (model, runner)
-    }
-
-    func testFailedActionSetsBanner() throws {
-        let (model, _) = try failingRestartModel()
-
-        model.run(.restart)
-
-        XCTAssertEqual(model.actionFailure?.summary, "Couldn't restart: service not found in your session")
-        XCTAssertEqual(model.actionFailure?.details?.arguments, ["kickstart", "-k", target])
-    }
-
-    func testDismissClearsBanner() throws {
-        let (model, _) = try failingRestartModel()
-        model.run(.restart)
-        XCTAssertNotNil(model.actionFailure)
-
-        model.clearActionFailure()
-
-        XCTAssertNil(model.actionFailure)
-    }
-
-    func testNextSuccessfulActionClearsBanner() throws {
-        let (model, runner) = try failingRestartModel()
-        model.run(.restart)
-        XCTAssertNotNil(model.actionFailure)
-
-        runner.subcommandOutputs["kickstart"] = nil
-        model.run(.restart)
-
-        XCTAssertNil(model.actionFailure)
-    }
-
     func testUnavailableControlSetsBannerWithoutDetails() {
         let record = sampleRecord(label: "com.example.daemon", scope: .systemDaemon, status: .failed, canEdit: false, canControl: false)
         let model = ServiceInspectorViewModel(record: record)
 
-        model.run(.start)
-
-        XCTAssertEqual(model.actionFailure?.summary, "Couldn't start: Control actions are unavailable for this scope.")
-        XCTAssertNil(model.actionFailure?.details)
+        XCTAssertThrowsError(try model.perform(.start)) {
+            XCTAssertEqual($0 as? ServiceInspectorViewModel.ActionError, .controlUnavailable)
+        }
     }
 
     func testReportFailureSetsBanner() {
