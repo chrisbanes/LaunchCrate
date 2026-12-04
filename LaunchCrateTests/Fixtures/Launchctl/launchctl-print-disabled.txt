@@ -1,0 +1,5 @@
+
+	disabled services = {
+		"dev.launchcrate.test.fixture2" => enabled
+		"dev.launchcrate.test.fixture" => disabled
+	}

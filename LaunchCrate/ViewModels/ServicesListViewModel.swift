@@ -16,7 +16,7 @@ final class ServicesListViewModel {
         records.filter { record in
             switch sidebarSelection {
             case .failed:
-                return record.runtime.health == .failed
+                return record.runtime.status == .failed
             case .userAgents:
                 return record.scope == .userAgent
             case .localAgents:
@@ -33,16 +33,17 @@ final class ServicesListViewModel {
             case .label:
                 return lhs.label < rhs.label
             case .health:
-                return healthOrder(lhs.runtime.health) < healthOrder(rhs.runtime.health)
+                return statusOrder(lhs.runtime.status) < statusOrder(rhs.runtime.status)
             }
         }
     }
 
-    private func healthOrder(_ health: ServiceRuntimeState.Health) -> Int {
-        switch health {
-        case .healthy: return 0
-        case .unknown: return 1
-        case .failed: return 2
+    private func statusOrder(_ status: ServiceRuntimeState.Status) -> Int {
+        switch status {
+        case .running: return 0
+        case .idle: return 1
+        case .stopped: return 2
+        case .failed: return 3
         }
     }
 }

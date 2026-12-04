@@ -5,7 +5,7 @@ final class AppModelTests: XCTestCase {
     private func mockRepository(services: [LaunchService] = []) -> LaunchdRepository {
         LaunchdRepository(
             discovery: .mock(services: services),
-            launchctl: .mock(state: .init(isLoaded: true, isEnabled: true, lastExitCode: 0, rawOutput: "state = running\nlast exit code = 0\ndisabled = false\n", health: .healthy)),
+            launchctl: LaunchctlClient(processRunner: FixtureProcessRunner()),
             diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
             privilegePolicy: PrivilegePolicy()
         )

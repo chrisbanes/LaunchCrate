@@ -17,7 +17,7 @@ final class DiagnosticsEngineTests: XCTestCase {
             unmappedValues: [:]
         )
 
-        let report = DiagnosticsEngine(fileExists: { _ in false }).makeDiagnostics(document: document, runtime: .init(isLoaded: false, isEnabled: true, lastExitCode: 78, rawOutput: "last exit code = 78", health: .failed))
+        let report = DiagnosticsEngine(fileExists: { _ in false }).makeDiagnostics(document: document, runtime: .init(status: .failed, lastExitCode: 78, rawOutput: ""))
 
         XCTAssertEqual(report.summary, "Service failed to start")
         XCTAssertEqual(report.likelyCause, "The configured executable path does not exist.")
@@ -38,7 +38,7 @@ final class DiagnosticsEngineTests: XCTestCase {
             unmappedValues: [:]
         )
 
-        let runtime = ServiceRuntimeState(isLoaded: true, isEnabled: true, lastExitCode: 0, rawOutput: "state = running", health: .healthy)
+        let runtime = ServiceRuntimeState(status: .running, rawOutput: "")
         let report = DiagnosticsEngine(fileExists: { _ in true }).makeDiagnostics(document: document, runtime: runtime)
 
         XCTAssertEqual(report.summary, "Service is healthy")
@@ -60,7 +60,7 @@ final class DiagnosticsEngineTests: XCTestCase {
             unmappedValues: [:]
         )
 
-        let runtime = ServiceRuntimeState(isLoaded: false, isEnabled: true, lastExitCode: 78, rawOutput: "state = failed", health: .failed)
+        let runtime = ServiceRuntimeState(status: .failed, lastExitCode: 78, rawOutput: "")
         let report = DiagnosticsEngine(fileExists: { _ in true }).makeDiagnostics(document: document, runtime: runtime)
 
         XCTAssertEqual(report.summary, "Service needs attention")
