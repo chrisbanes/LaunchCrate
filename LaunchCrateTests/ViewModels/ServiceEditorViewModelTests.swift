@@ -108,12 +108,9 @@ final class ServiceEditorViewModelTests: XCTestCase {
         XCTAssertTrue(model.calendarEnabled)
         XCTAssertEqual(model.calendarHour, "3")
         XCTAssertEqual(model.calendarMinute, "15")
-        // Whole-document equality would trip on the pre-existing `program = ""` for ProgramArguments-only plists.
-        let built = model.builtDocument
-        XCTAssertEqual(built.workingDirectory, record.document.workingDirectory)
-        XCTAssertEqual(built.environmentVariables, record.document.environmentVariables)
-        XCTAssertEqual(built.startInterval, record.document.startInterval)
-        XCTAssertEqual(built.startCalendarInterval, record.document.startCalendarInterval)
+        var expected = record.document
+        expected.program = "" // builtDocument has always written the Program field as typed
+        XCTAssertEqual(model.builtDocument, expected)
     }
 
     func testEnvironmentAddRemove() throws {
@@ -149,7 +146,7 @@ final class ServiceEditorViewModelTests: XCTestCase {
         XCTAssertTrue(model.canSave)
 
         model.calendarEnabled = true
-        let cases: [(WritableKeyPath<ServiceEditorViewModel, String>, String, String)] = [
+        let cases: [(ReferenceWritableKeyPath<ServiceEditorViewModel, String>, String, String)] = [
             (\.calendarMinute, "60", "Minute must be between 0 and 59."),
             (\.calendarHour, "24", "Hour must be between 0 and 23."),
             (\.calendarWeekday, "8", "Weekday must be between 0 and 7."),
@@ -157,11 +154,10 @@ final class ServiceEditorViewModelTests: XCTestCase {
             (\.calendarMonth, "13", "Month must be between 1 and 12."),
             (\.calendarMinute, "x", "Minute must be between 0 and 59.")
         ]
-        var target = model
         for (field, value, message) in cases {
-            target[keyPath: field] = value
+            model[keyPath: field] = value
             assertBlocked(message)
-            target[keyPath: field] = ""
+            model[keyPath: field] = ""
             XCTAssertTrue(model.canSave)
         }
 

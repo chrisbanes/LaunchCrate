@@ -65,8 +65,7 @@ final class ServiceEditorViewModel {
     }
 
     var validationMessage: String? {
-        guard !label.trimmingCharacters(in: .whitespaces).isEmpty,
-              !program.trimmingCharacters(in: .whitespaces).isEmpty else {
+        guard !label.trimmed.isEmpty, !program.trimmed.isEmpty else {
             return "Label and executable path are required."
         }
         if !isAdvanced("StartInterval"), !startInterval.trimmed.isEmpty, (Int(startInterval.trimmed) ?? 0) <= 0 {
@@ -91,9 +90,9 @@ final class ServiceEditorViewModel {
     }
 
     var scheduleWarning: String? {
-        let document = builtDocument
-        let hasInterval = isAdvanced("StartInterval") || document.startInterval != nil
-        let hasCalendar = isAdvanced("StartCalendarInterval") || document.startCalendarInterval != nil
+        // An advanced key's guided property is nil, so these mirror what builtDocument would contain.
+        let hasInterval = isAdvanced("StartInterval") || Int(startInterval.trimmed) != nil
+        let hasCalendar = isAdvanced("StartCalendarInterval") || calendarEnabled
         guard hasInterval && hasCalendar else { return nil }
         return "StartInterval and StartCalendarInterval are both set; launchd runs the job on both schedules."
     }
@@ -113,6 +112,7 @@ final class ServiceEditorViewModel {
 
     func revealInFinder() {
         guard let plistURL else { return }
+        fileActionError = nil
         workspace.activateFileViewerSelecting([plistURL])
     }
 
@@ -209,7 +209,7 @@ final class ServiceEditorViewModel {
     }
 }
 
-struct EnvironmentEntry: Identifiable, Equatable {
+struct EnvironmentEntry: Identifiable {
     let id = UUID()
     var key: String
     var value: String

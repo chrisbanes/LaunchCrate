@@ -280,6 +280,24 @@ final class LaunchdPlistCodecTests: XCTestCase {
             )
             XCTAssertEqual(propertyListDifferences(original, roundTripped), [], name)
         }
+
+        // An empty calendar means "every minute"; it must stay `{}`, not vanish.
+        let empty = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+        <key>Label</key><string>com.example.everyminute</string>
+        <key>StartCalendarInterval</key><dict/>
+        </dict></plist>
+        """.utf8)
+        var document = try codec.decode(empty)
+        XCTAssertEqual(document.startCalendarInterval, .init(minute: nil, hour: nil, weekday: nil, day: nil, month: nil))
+        XCTAssertEqual(propertyListDifferences(
+            try PropertyListSerialization.propertyList(from: empty, format: nil),
+            try PropertyListSerialization.propertyList(from: try codec.encode(document), format: nil)
+        ), [])
+        document.startCalendarInterval = nil
+        XCTAssertNil(try parsedRoot(try codec.encode(document))["StartCalendarInterval"])
     }
 
     func testEditedScheduleFieldsAreWritten() throws {
