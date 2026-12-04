@@ -232,6 +232,33 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.b")
     }
 
+    func testPerformSuccessClearsEarlierBanner() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a", "com.example.b"], loaded: true)
+        runner.subcommandOutputs["kickstart"] = ProcessOutput(status: 113, stdout: "", stderr: try launchctlFixture("launchctl-kickstart-not-found"))
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[1])
+        await model.perform(.restart)
+        XCTAssertNotNil(model.inspectorViewModel?.actionFailure)
+
+        runner.subcommandOutputs["kickstart"] = nil
+        await model.perform(.restart)
+
+        XCTAssertNil(model.inspectorViewModel?.actionFailure)
+    }
+
+    func testDismissClearsBanner() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a", "com.example.b"], loaded: true)
+        runner.subcommandOutputs["kickstart"] = ProcessOutput(status: 113, stdout: "", stderr: try launchctlFixture("launchctl-kickstart-not-found"))
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[1])
+        await model.perform(.restart)
+        XCTAssertNotNil(model.inspectorViewModel?.actionFailure)
+
+        model.inspectorViewModel?.clearActionFailure()
+
+        XCTAssertNil(model.inspectorViewModel?.actionFailure)
+    }
+
     func testPerformFailureSurvivesServiceDisappearingOnRefresh() async throws {
         let (model, files, runner) = lifecycleModel(["com.example.a", "com.example.b"], loaded: true)
         runner.subcommandOutputs["kickstart"] = ProcessOutput(status: 113, stdout: "", stderr: try launchctlFixture("launchctl-kickstart-not-found"))
