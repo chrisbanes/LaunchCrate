@@ -39,4 +39,10 @@ final class ServiceInspectorViewModelTests: XCTestCase {
             "com.example.test will be unloaded and /tmp/com.example.test.plist moved to the Trash."
         )
     }
+
+    func testMalformedRecordShowsUnparseableBanner() {
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "bad.plist", canEdit: false, canControl: false, lintError: "x"))
+
+        XCTAssertEqual(model.warningBanner, "This plist can't be parsed, so it can't be controlled or edited.")
+    }
 }

@@ -112,6 +112,15 @@ final class DiagnosticsEngineTests: XCTestCase {
         XCTAssertEqual(report.logFiles, [])
     }
 
+    func testMalformedDiagnosticsShowLintError() {
+        let report = DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }).makeMalformedDiagnostics(lintError: "(Close tag on line 10 does not match open tag array)")
+
+        XCTAssertEqual(report.summary, "Malformed plist")
+        XCTAssertEqual(report.likelyCause, "(Close tag on line 10 does not match open tag array)")
+        XCTAssertEqual(report.warnings, ["This file can't be loaded, controlled or edited. Reveal it in Finder or move it to the Trash."])
+        XCTAssertEqual(report.rawDetails, "(Close tag on line 10 does not match open tag array)")
+    }
+
     func testSignalTerminationNamesTheSignal() {
         let runtime = ServiceRuntimeState(status: .failed, lastTerminatingSignal: "Terminated: 15")
         let report = DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }).makeDiagnostics(document: document(program: "/usr/bin/false"), runtime: runtime)

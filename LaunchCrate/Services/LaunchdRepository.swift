@@ -11,6 +11,9 @@ struct LaunchdRepository {
         // One print-disabled call per launchd domain that has services.
         var disabledByDomain: [String: Set<String>] = [:]
         return try services.map { service in
+            if let lintError = service.lintError {
+                return service.with(runtime: ServiceRuntimeState(status: .stopped), diagnostics: diagnostics.makeMalformedDiagnostics(lintError: lintError), canEdit: false, canControl: false)
+            }
             let domain = launchctl.domainTarget(for: service.scope)
             if disabledByDomain[domain] == nil {
                 disabledByDomain[domain] = try launchctl.disabledLabels(scope: service.scope)

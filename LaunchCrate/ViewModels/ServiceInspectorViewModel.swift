@@ -26,6 +26,7 @@ final class ServiceInspectorViewModel {
     }
 
     var warningBanner: String? {
+        if record.lintError != nil { return "This plist can't be parsed, so it can't be controlled or edited." }
         guard !record.canControl else { return nil }
         return "Control actions are unavailable for this scope until privileged support is implemented."
     }

@@ -32,4 +32,5 @@ struct LaunchServiceRecord: Identifiable, Equatable {
     var scope: ServiceScope { service.scope }
     var plistPath: String { service.plistPath }
     var document: LaunchdPlistDocument { service.document }
+    var lintError: String? { service.lintError }
 }

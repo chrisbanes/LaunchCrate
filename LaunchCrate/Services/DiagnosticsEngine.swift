@@ -11,6 +11,15 @@ struct DiagnosticsEngine {
         return report
     }
 
+    func makeMalformedDiagnostics(lintError: String) -> ServiceDiagnostics {
+        ServiceDiagnostics(
+            summary: "Malformed plist",
+            likelyCause: lintError,
+            warnings: ["This file can't be loaded, controlled or edited. Reveal it in Finder or move it to the Trash."],
+            rawDetails: lintError
+        )
+    }
+
     private func diagnose(document: LaunchdPlistDocument, runtime: ServiceRuntimeState) -> ServiceDiagnostics {
         let candidatePath = document.program ?? document.programArguments.first
         if let candidatePath, !candidatePath.isEmpty, !fileExists(candidatePath) {

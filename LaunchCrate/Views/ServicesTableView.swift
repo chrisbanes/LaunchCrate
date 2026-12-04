@@ -9,7 +9,9 @@ struct ServicesTableView: View {
     var body: some View {
         Table(model.visibleRecords, selection: $selectedID) {
             TableColumn("Label", value: \.label)
-            TableColumn("State") { ServiceStateLabel(runtime: $0.runtime) }
+            TableColumn("State") { record in
+                if record.lintError != nil { Text("Malformed") } else { ServiceStateLabel(runtime: record.runtime) }
+            }
             TableColumn("Path") { Text($0.plistPath).font(.system(.body, design: .monospaced)) }
         }
         .searchable(text: $model.searchText)

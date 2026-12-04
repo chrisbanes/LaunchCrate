@@ -8,8 +8,10 @@ final class MockDiscoveryFileManager: FileManaging {
     private(set) var trashed: [URL] = []
     var writeError: Error?
 
-    init(services: [LaunchService]) {
+    /// `extraFiles` holds raw bytes by full path, such as malformed plists.
+    init(services: [LaunchService], extraFiles: [String: Data] = [:]) {
         files = Dictionary(uniqueKeysWithValues: services.map { ($0.plistPath, try! LaunchdPlistCodec().encode($0.document)) })
+            .merging(extraFiles) { _, extra in extra }
     }
     func contentsOfDirectory(atPath path: String) throws -> [String] {
         files.keys.filter { ($0 as NSString).deletingLastPathComponent == (path as NSString).standardizingPath }
@@ -34,8 +36,8 @@ extension ServiceDiscovery {
         mock(MockDiscoveryFileManager(services: services))
     }
 
-    static func mock(_ fileManager: MockDiscoveryFileManager) -> ServiceDiscovery {
-        ServiceDiscovery(fileManager: fileManager, codec: LaunchdPlistCodec())
+    static func mock(_ fileManager: MockDiscoveryFileManager, lintRunner: ProcessRunning = ProcessRunner()) -> ServiceDiscovery {
+        ServiceDiscovery(fileManager: fileManager, codec: LaunchdPlistCodec(), processRunner: lintRunner)
     }
 }
 
@@ -310,5 +312,29 @@ final class LaunchdRepositoryTests: XCTestCase {
             XCTAssertTrue($0 is LaunchctlError)
         }
         XCTAssertEqual(files.writes, [])
+    }
+
+    func testRefreshListsMalformedEntryWithoutLaunchctl() async throws {
+        let brokenPath = "\(ServiceScope.userAgent.plistDirectory.path())/broken.plist"
+        let lint = StubProcessRunner(output: ProcessOutput(status: 1, stdout: "", stderr: "\(brokenPath): (Close tag on line 10 does not match open tag array)\n"))
+        let runner = FixtureProcessRunner()
+        let repository = LaunchdRepository(
+            discovery: .mock(MockDiscoveryFileManager(services: mockServices(["com.example.good"]), extraFiles: [brokenPath: try malformedFixtureData()]), lintRunner: lint),
+            launchctl: LaunchctlClient(processRunner: runner),
+            diagnostics: DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }),
+            privilegePolicy: PrivilegePolicy()
+        )
+
+        let records = try await repository.refreshServices()
+
+        XCTAssertEqual(records.count, 2)
+        let broken = try XCTUnwrap(records.first { $0.label == "broken.plist" })
+        XCTAssertEqual(broken.lintError, "(Close tag on line 10 does not match open tag array)")
+        XCTAssertFalse(broken.canEdit)
+        XCTAssertFalse(broken.canControl)
+        XCTAssertEqual(broken.runtime.status, .stopped)
+        XCTAssertEqual(broken.diagnostics.summary, "Malformed plist")
+        XCTAssertEqual(broken.diagnostics.likelyCause, "(Close tag on line 10 does not match open tag array)")
+        XCTAssertEqual(runner.calls.filter { $0.first == "print" }, [["print", "gui/\(getuid())/com.example.good"]])
     }
 }
