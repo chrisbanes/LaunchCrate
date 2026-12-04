@@ -2,6 +2,7 @@ import Foundation
 
 struct DiagnosticsEngine {
     var fileExists: (String) -> Bool
+    var isExecutable: (String) -> Bool
 
     func makeDiagnostics(document: LaunchdPlistDocument, runtime: ServiceRuntimeState) -> ServiceDiagnostics {
         let candidatePath = document.program ?? document.programArguments.first
@@ -10,6 +11,14 @@ struct DiagnosticsEngine {
                 summary: "Service failed to start",
                 likelyCause: "The configured executable path does not exist.",
                 warnings: ["Update the executable path before retrying."],
+                rawDetails: runtime.rawOutput
+            )
+        }
+        if let candidatePath, !candidatePath.isEmpty, !isExecutable(candidatePath) {
+            return ServiceDiagnostics(
+                summary: "Service failed to start",
+                likelyCause: "The configured executable is not executable.",
+                warnings: ["Run chmod +x \(candidatePath), or point the service at an executable file."],
                 rawDetails: runtime.rawOutput
             )
         }

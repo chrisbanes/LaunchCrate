@@ -60,7 +60,7 @@ final class LaunchdRepositoryTests: XCTestCase {
         let repository = LaunchdRepository(
             discovery: .mock(services: discovered),
             launchctl: LaunchctlClient(processRunner: FixtureProcessRunner()),
-            diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
+            diagnostics: DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }),
             privilegePolicy: PrivilegePolicy()
         )
 
@@ -75,7 +75,7 @@ final class LaunchdRepositoryTests: XCTestCase {
         let repository = LaunchdRepository(
             discovery: .mock(services: discovered),
             launchctl: LaunchctlClient(processRunner: FixtureProcessRunner()),
-            diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
+            diagnostics: DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }),
             privilegePolicy: PrivilegePolicy()
         )
 
@@ -89,7 +89,7 @@ final class LaunchdRepositoryTests: XCTestCase {
         LaunchdRepository(
             discovery: .mock(services: services),
             launchctl: LaunchctlClient(processRunner: runner),
-            diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
+            diagnostics: DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }),
             privilegePolicy: PrivilegePolicy()
         )
     }

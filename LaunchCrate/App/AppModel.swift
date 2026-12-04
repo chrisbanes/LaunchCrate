@@ -30,7 +30,10 @@ final class AppModel {
     static func production() -> AppModel {
         let discovery = ServiceDiscovery(fileManager: FileManager.default, codec: LaunchdPlistCodec())
         let launchctl = LaunchctlClient(processRunner: ProcessRunner())
-        let diagnostics = DiagnosticsEngine(fileExists: { FileManager.default.fileExists(atPath: $0) })
+        let diagnostics = DiagnosticsEngine(
+            fileExists: { FileManager.default.fileExists(atPath: $0) },
+            isExecutable: { FileManager.default.isExecutableFile(atPath: $0) }
+        )
         let policy = PrivilegePolicy()
         let repository = LaunchdRepository(discovery: discovery, launchctl: launchctl, diagnostics: diagnostics, privilegePolicy: policy)
         let store = PreferencesStore()

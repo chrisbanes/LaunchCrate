@@ -6,7 +6,7 @@ final class AppModelTests: XCTestCase {
         LaunchdRepository(
             discovery: .mock(services: services),
             launchctl: LaunchctlClient(processRunner: FixtureProcessRunner()),
-            diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
+            diagnostics: DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }),
             privilegePolicy: PrivilegePolicy()
         )
     }

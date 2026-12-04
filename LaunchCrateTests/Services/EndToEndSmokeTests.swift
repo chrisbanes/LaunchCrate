@@ -10,7 +10,7 @@ final class EndToEndSmokeTests: XCTestCase {
         let repository = LaunchdRepository(
             discovery: .mock(services: [LaunchService(label: "com.example.user", scope: .userAgent, plistPath: plistPath, document: document)]),
             launchctl: LaunchctlClient(processRunner: FixtureProcessRunner()),
-            diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
+            diagnostics: DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }),
             privilegePolicy: PrivilegePolicy()
         )
         let model = AppModel(repository: repository, preferencesStore: InMemoryPreferencesStore())
