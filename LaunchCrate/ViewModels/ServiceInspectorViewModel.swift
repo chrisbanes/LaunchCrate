@@ -43,8 +43,14 @@ final class ServiceInspectorViewModel {
         return "Control actions are unavailable for this scope until privileged support is implemented."
     }
 
+    /// Malformed user agents can't be edited but can still be trashed.
+    var canDelete: Bool {
+        record.canEdit || (record.lintError != nil && record.scope == .userAgent)
+    }
+
     var deleteConfirmationMessage: String {
-        "\(record.label) will be unloaded and \(record.plistPath) moved to the Trash."
+        if record.lintError != nil { return "\(record.plistPath) will be moved to the Trash." }
+        return "\(record.label) will be unloaded and \(record.plistPath) moved to the Trash."
     }
 
     enum ActionError: LocalizedError {

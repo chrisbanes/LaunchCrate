@@ -32,7 +32,7 @@ struct ServiceInspectorView: View {
                 Button("Edit…", action: onEdit)
                     .disabled(!model.record.canEdit)
                 Button("Delete…", role: .destructive) { confirmingDelete = true }
-                    .disabled(!model.record.canEdit)
+                    .disabled(!model.canDelete)
             }
             .confirmationDialog("Delete \(model.record.label)?", isPresented: $confirmingDelete) {
                 Button("Move to Trash", role: .destructive, action: onDelete)

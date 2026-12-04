@@ -78,4 +78,17 @@ final class ServiceInspectorViewModelTests: XCTestCase {
 
         XCTAssertEqual(workspace.revealed, [[URL(filePath: "/tmp/bad.plist")]])
     }
+
+    func testCanDeleteMalformedUserAgentOnly() {
+        XCTAssertTrue(ServiceInspectorViewModel(record: sampleRecord(label: "bad", canEdit: false, canControl: false, lintError: "x")).canDelete)
+        XCTAssertFalse(ServiceInspectorViewModel(record: sampleRecord(label: "bad", scope: .localAgent, canEdit: false, canControl: false, lintError: "x")).canDelete)
+        XCTAssertTrue(ServiceInspectorViewModel(record: sampleRecord(label: "com.example.test")).canDelete)
+        XCTAssertFalse(ServiceInspectorViewModel(record: sampleRecord(label: "com.example.daemon", scope: .systemDaemon, canEdit: false, canControl: false)).canDelete)
+    }
+
+    func testMalformedDeleteConfirmationNamesOnlyThePath() {
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "bad", canEdit: false, canControl: false, lintError: "x"))
+
+        XCTAssertEqual(model.deleteConfirmationMessage, "/tmp/bad.plist will be moved to the Trash.")
+    }
 }

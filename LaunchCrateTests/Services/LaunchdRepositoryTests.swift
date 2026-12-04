@@ -255,6 +255,27 @@ final class LaunchdRepositoryTests: XCTestCase {
         XCTAssertEqual(files.trashed, [])
     }
 
+    func testDeleteMalformedTrashesWithoutLaunchctl() throws {
+        let path = URL(filePath: agentsDirectory).appending(path: "bad.plist").path()
+        let service = LaunchService(label: "bad.plist", scope: .userAgent, plistPath: path, document: mockDocument(label: "bad.plist"), lintError: "x")
+        let (repository, files, runner) = lifecycle([service], loaded: true)
+
+        try repository.deleteUserService(service)
+
+        XCTAssertEqual(runner.calls, [])
+        XCTAssertEqual(files.trashed, [URL(filePath: path)])
+        XCTAssertNil(files.files[path])
+    }
+
+    func testDeleteMalformedOutsideUserScopeIsRejected() {
+        let service = LaunchService(label: "bad.plist", scope: .localAgent, plistPath: "/Library/LaunchAgents/bad.plist", document: mockDocument(label: "bad.plist"), lintError: "x")
+        let (repository, files, runner) = lifecycle([service], loaded: true)
+
+        XCTAssertThrowsError(try repository.deleteUserService(service)) { XCTAssertEqual($0 as? ServiceLifecycleError, .notEditable) }
+        XCTAssertEqual(files.trashed, [])
+        XCTAssertEqual(runner.calls, [])
+    }
+
     func testLifecycleRejectsNonUserScope() {
         let service = LaunchService(label: "com.example.local", scope: .localAgent, plistPath: "/Library/LaunchAgents/com.example.local.plist", document: mockDocument(label: "com.example.local"))
         let (repository, files, runner) = lifecycle([service], loaded: true)

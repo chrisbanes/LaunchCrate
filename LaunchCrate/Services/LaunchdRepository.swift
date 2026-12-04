@@ -67,9 +67,10 @@ struct LaunchdRepository {
     }
 
     /// Unloads the service if loaded, then moves its plist to the Trash. A failed bootout trashes nothing.
+    /// A malformed plist is never passed to launchctl; it is only trashed.
     func deleteUserService(_ service: LaunchService) throws {
         guard service.scope == .userAgent else { throw ServiceLifecycleError.notEditable }
-        if try launchctl.isLoaded(service) {
+        if service.lintError == nil, try launchctl.isLoaded(service) {
             try launchctl.stop(service)
         }
         try discovery.fileManager.trashItem(at: URL(filePath: service.plistPath))
