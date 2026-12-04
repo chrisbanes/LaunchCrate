@@ -27,5 +27,11 @@ struct LaunchCrateApp: App {
         WindowGroup {
             ServicesWindowView(model: model)
         }
+        .commands {
+            CommandGroup(after: .toolbar) {
+                Button("Refresh") { Task { await model.refreshReportingErrors() } }
+                    .keyboardShortcut("r")
+            }
+        }
     }
 }

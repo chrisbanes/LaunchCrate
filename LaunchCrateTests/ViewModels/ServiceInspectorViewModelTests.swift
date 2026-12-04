@@ -91,4 +91,23 @@ final class ServiceInspectorViewModelTests: XCTestCase {
 
         XCTAssertEqual(model.deleteConfirmationMessage, "/tmp/bad.plist will be moved to the Trash.")
     }
+
+    // MARK: - Action banner
+
+    func testUnavailableControlSetsBannerWithoutDetails() {
+        let record = sampleRecord(label: "com.example.daemon", scope: .systemDaemon, status: .failed, canEdit: false, canControl: false)
+        let model = ServiceInspectorViewModel(record: record)
+
+        XCTAssertThrowsError(try model.perform(.start)) {
+            XCTAssertEqual($0 as? ServiceInspectorViewModel.ActionError, .controlUnavailable)
+        }
+    }
+
+    func testReportFailureSetsBanner() {
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "com.example.user"))
+
+        model.reportFailure(LaunchctlError(arguments: ["bootstrap", "gui/1", "/tmp/x.plist"], exitCode: 5, stderr: "Bootstrap failed: 5"), verb: "save")
+
+        XCTAssertEqual(model.actionFailure?.summary, "Couldn't save: launchd reported an input/output error")
+    }
 }

@@ -22,7 +22,12 @@ struct ServicesWindowView: View {
         } detail: {
             if let inspectorModel = model.inspectorViewModel {
                 let record = inspectorModel.record
-                ServiceInspectorView(model: inspectorModel, onEdit: { editingRecord = record }, onDelete: { delete(record) })
+                ServiceInspectorView(
+                    model: inspectorModel,
+                    onEdit: { editingRecord = record },
+                    onDelete: { delete(record) },
+                    onAction: { action in Task { await model.perform(action) } }
+                )
             } else {
                 Text("Select a service")
             }
@@ -76,8 +81,7 @@ struct ServicesWindowView: View {
                 try await model.createService(document)
                 showingCreateSheet = false
             } catch {
-                model.errorMessage = error.localizedDescription
-                // Keep the input unless the plist was written; then a retry would hit fileExists.
+                // AppModel already reported the failure. Keep the input unless the plist was written; then a retry would hit fileExists.
                 if error is PlistWrittenError { showingCreateSheet = false }
             }
         }
@@ -89,8 +93,7 @@ struct ServicesWindowView: View {
                 try await model.saveService(record, document: document)
                 editingRecord = nil
             } catch {
-                model.errorMessage = error.localizedDescription
-                // Keep the edits unless they reached disk.
+                // AppModel already reported the failure. Keep the edits unless they reached disk.
                 if error is PlistWrittenError { editingRecord = nil }
             }
         }
@@ -98,11 +101,8 @@ struct ServicesWindowView: View {
 
     private func delete(_ record: LaunchServiceRecord) {
         Task {
-            do {
-                try await model.deleteService(record)
-            } catch {
-                model.errorMessage = error.localizedDescription
-            }
+            // AppModel refreshes and reports any failure itself.
+            try? await model.deleteService(record)
         }
     }
 }

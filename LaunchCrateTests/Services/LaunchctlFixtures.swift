@@ -17,6 +17,8 @@ final class FixtureProcessRunner: ProcessRunning {
     /// Output for every other subcommand.
     var otherOutput: ProcessOutput
     private(set) var calls: [[String]] = []
+    /// `Thread.isMainThread` at each call, parallel to `calls`.
+    private(set) var onMainThread: [Bool] = []
 
     init(
         printFixture: (name: String, status: Int32) = ("launchctl-print-running", 0),
@@ -31,6 +33,7 @@ final class FixtureProcessRunner: ProcessRunning {
     func run(_ executable: String, arguments: [String]) throws -> ProcessOutput {
         XCTAssertEqual(executable, "/bin/launchctl")
         calls.append(arguments)
+        onMainThread.append(Thread.isMainThread)
         switch arguments.first {
         case "print":
             let text = try launchctlFixture(printFixture.name)

@@ -4,7 +4,7 @@ struct ServiceInspectorView: View {
     @Bindable var model: ServiceInspectorViewModel
     let onEdit: () -> Void
     let onDelete: () -> Void
-    @State private var actionError: String?
+    let onAction: (ServiceInspectorViewModel.Action) -> Void
     @State private var confirmingDelete = false
 
     var body: some View {
@@ -13,8 +13,8 @@ struct ServiceInspectorView: View {
             if let warningBanner = model.warningBanner {
                 Text(warningBanner).foregroundStyle(.orange)
             }
-            if let actionError {
-                Text(actionError).foregroundStyle(.red)
+            if let failure = model.actionFailure {
+                ActionFailureBanner(failure: failure, onDismiss: model.clearActionFailure)
             }
             if let fileActionError = model.fileActionError {
                 Text(fileActionError).foregroundStyle(.red)
@@ -23,11 +23,11 @@ struct ServiceInspectorView: View {
                 Button("Reveal in Finder") { model.revealInFinder() }
             }
             HStack {
-                Button("Enable") { perform(.enable) }
-                Button("Disable") { perform(.disable) }
-                Button("Start") { perform(.start) }
-                Button("Stop") { perform(.stop) }
-                Button("Restart") { perform(.restart) }
+                Button("Enable") { onAction(.enable) }
+                Button("Disable") { onAction(.disable) }
+                Button("Start") { onAction(.start) }
+                Button("Stop") { onAction(.stop) }
+                Button("Restart") { onAction(.restart) }
                 Spacer()
                 Button("Edit…", action: onEdit)
                     .disabled(!model.record.canEdit)
@@ -59,13 +59,44 @@ struct ServiceInspectorView: View {
         }
         .padding(24)
     }
+}
 
-    private func perform(_ action: ServiceInspectorViewModel.Action) {
-        do {
-            try model.perform(action)
-            actionError = nil
-        } catch {
-            actionError = error.localizedDescription
+/// Inline action failure: a plain-language summary, with the launchctl command, exit code and stderr under Details.
+private struct ActionFailureBanner: View {
+    let failure: ActionFailure
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                Text(failure.summary)
+                Spacer()
+                Button("Dismiss", action: onDismiss)
+            }
+            if let details = failure.details {
+                DisclosureGroup("Details") {
+                    Grid(alignment: .leadingFirstTextBaseline, verticalSpacing: 4) {
+                        GridRow {
+                            Text("Command").foregroundStyle(.secondary)
+                            Text(details.command)
+                        }
+                        GridRow {
+                            Text("Exit code").foregroundStyle(.secondary)
+                            Text(String(details.exitCode))
+                        }
+                        GridRow {
+                            Text("stderr").foregroundStyle(.secondary)
+                            Text(details.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+                        }
+                    }
+                    .font(.system(.body, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         }
+        .padding(10)
+        .background(.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
     }
 }

@@ -9,6 +9,9 @@ final class ServiceInspectorViewModel {
         case start
         case stop
         case restart
+
+        /// The case name doubles as the summary verb ("Couldn't restart: …").
+        var verb: String { "\(self)" }
     }
 
     enum Tab: String, CaseIterable {
@@ -21,6 +24,8 @@ final class ServiceInspectorViewModel {
     var record: LaunchServiceRecord
     var selectedTab: Tab = .overview
     private(set) var fileActionError: String?
+    /// The inline action banner; cleared on dismiss or after the next successful action.
+    private(set) var actionFailure: ActionFailure?
 
     init(record: LaunchServiceRecord, launchctl: LaunchctlClient? = nil, workspace: WorkspaceOpening = NSWorkspace.shared) {
         self.record = record
@@ -78,5 +83,13 @@ final class ServiceInspectorViewModel {
         case .restart:
             try launchctl?.restart(record.service)
         }
+    }
+
+    func reportFailure(_ error: Error, verb: String) {
+        actionFailure = ActionFailure(verb: verb, error: error)
+    }
+
+    func clearActionFailure() {
+        actionFailure = nil
     }
 }
