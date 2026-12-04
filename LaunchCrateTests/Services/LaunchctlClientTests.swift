@@ -1,192 +1,173 @@
 import XCTest
 @testable import LaunchCrate
 
-final class StubProcessRunner: ProcessRunning {
-    var capturedCalls: [(executable: String, arguments: [String])] = []
-    let outputs: [[String]: ProcessOutput]
-    let returnDefaultWhenMissing: Bool
-
-    init(outputs: [[String]: ProcessOutput], returnDefaultWhenMissing: Bool = false) {
-        self.outputs = outputs
-        self.returnDefaultWhenMissing = returnDefaultWhenMissing
-    }
-
-    func run(_ executable: String, arguments: [String]) throws -> ProcessOutput {
-        capturedCalls.append((executable, arguments))
-        let key = [executable] + arguments
-        if let output = outputs[key] {
-            return output
-        }
-        if returnDefaultWhenMissing {
-            return ProcessOutput(status: 0, stdout: "", stderr: "")
-        }
-        throw NSError(domain: "StubProcessRunner", code: 1, userInfo: [NSLocalizedDescriptionKey: "No stubbed output for \(executable) \(arguments.joined(separator: " "))"])
-    }
-}
-
 final class LaunchctlClientTests: XCTestCase {
+    private let label = "dev.launchcrate.test.fixture"
+
     private func userDomain(for label: String) -> String {
         "gui/\(getuid())/\(label)"
     }
 
-    func testStatusMapsRunningOutput() throws {
-        let label = "com.example.user"
-        let runner = StubProcessRunner(outputs: [
-            ["/bin/launchctl", "print", userDomain(for: label)]: ProcessOutput(
-                status: 0,
-                stdout: "state = running\nlast exit code = 0\ndisabled = false\n",
-                stderr: ""
-            )
-        ])
-
-        let state = try LaunchctlClient(processRunner: runner).status(for: label, scope: .userAgent)
-
-        XCTAssertEqual(state.health, .healthy)
-        XCTAssertTrue(state.isLoaded)
-        XCTAssertTrue(state.isEnabled)
-        XCTAssertEqual(state.lastExitCode, 0)
+    private func service(_ label: String = "dev.launchcrate.test.fixture", scope: ServiceScope = .userAgent) -> LaunchService {
+        LaunchService(label: label, scope: scope, plistPath: "/tmp/\(label).plist", document: mockDocument(label: label))
     }
 
-    func testStatusMapsFailedOutput() throws {
-        let label = "com.example.broken"
-        let runner = StubProcessRunner(outputs: [
-            ["/bin/launchctl", "print", userDomain(for: label)]: ProcessOutput(
-                status: 0,
-                stdout: "state = failed\nlast exit code = 78\ndisabled = false\n",
-                stderr: ""
-            )
-        ])
-
-        let state = try LaunchctlClient(processRunner: runner).status(for: label, scope: .userAgent)
-
-        XCTAssertEqual(state.health, .failed)
-        XCTAssertEqual(state.lastExitCode, 78)
+    private func status(printFixture: String, exitCode: Int32 = 0, disabledLabels: Set<String> = []) throws -> ServiceRuntimeState {
+        let runner = FixtureProcessRunner(printFixture: (printFixture, exitCode))
+        return try LaunchctlClient(processRunner: runner).status(for: service(), disabledLabels: disabledLabels)
     }
 
-    func testStatusMapsWaitingOutput() throws {
-        let label = "com.example.idle"
-        let runner = StubProcessRunner(outputs: [
-            ["/bin/launchctl", "print", userDomain(for: label)]: ProcessOutput(
-                status: 0,
-                stdout: "state = waiting\nlast exit code = 0\ndisabled = false\n",
-                stderr: ""
-            )
-        ])
+    // Captured with `print` exit 0.
+    func testRunningFixtureIsRunning() throws {
+        let runtime = try status(printFixture: "launchctl-print-running")
 
-        let state = try LaunchctlClient(processRunner: runner).status(for: label, scope: .userAgent)
-
-        XCTAssertTrue(state.isLoaded)
-        XCTAssertEqual(state.health, .healthy)
+        // The fixture also has nested coalition blocks reporting `active`; only the top-level state line counts.
+        XCTAssertEqual(runtime.status, .running)
+        XCTAssertTrue(runtime.isLoaded)
+        XCTAssertFalse(runtime.isDisabled)
+        XCTAssertNil(runtime.lastExitCode)
+        XCTAssertEqual(runtime.rawOutput, try launchctlFixture("launchctl-print-running"))
     }
 
-    func testStatusUnknownState() throws {
-        let label = "com.example.unknown"
-        let runner = StubProcessRunner(outputs: [
-            ["/bin/launchctl", "print", userDomain(for: label)]: ProcessOutput(
-                status: 0,
-                stdout: "state = suspended\n",
-                stderr: ""
-            )
-        ])
+    // Captured with `print` exit 0.
+    func testCleanExitIsIdleAndLoaded() throws {
+        let runtime = try status(printFixture: "launchctl-print-idle-exit0")
 
-        let state = try LaunchctlClient(processRunner: runner).status(for: label, scope: .userAgent)
-
-        XCTAssertFalse(state.isLoaded)
-        XCTAssertEqual(state.health, .unknown)
+        XCTAssertEqual(runtime.status, .idle)
+        XCTAssertTrue(runtime.isLoaded)
+        XCTAssertEqual(runtime.lastExitCode, 0)
+        XCTAssertNil(runtime.lastTerminatingSignal)
     }
 
-    func testSystemDaemonDomain() throws {
-        let runner = StubProcessRunner(outputs: [
-            ["/bin/launchctl", "print", "system/com.example.daemon"]: ProcessOutput(
-                status: 0,
-                stdout: "state = running\nlast exit code = 0\ndisabled = false\n",
-                stderr: ""
-            )
-        ])
+    // Captured with `print` exit 0.
+    func testNeverExitedIsIdle() throws {
+        let runtime = try status(printFixture: "launchctl-print-never-exited")
 
-        let state = try LaunchctlClient(processRunner: runner).status(for: "com.example.daemon", scope: .systemDaemon)
-
-        XCTAssertTrue(state.isLoaded)
-        XCTAssertEqual(state.health, .healthy)
+        XCTAssertEqual(runtime.status, .idle)
+        XCTAssertTrue(runtime.isLoaded)
+        XCTAssertNil(runtime.lastExitCode)
     }
 
-    func testStatusParsesDisabledAsNotEnabled() throws {
-        let label = "com.example.disabled"
-        let runner = StubProcessRunner(outputs: [
-            ["/bin/launchctl", "print", userDomain(for: label)]: ProcessOutput(
-                status: 0,
-                stdout: "state = waiting\nlast exit code = 0\ndisabled = true\n",
-                stderr: ""
-            )
-        ])
+    // Captured with `print` exit 0.
+    func testExitCodeOneIsFailed() throws {
+        let runtime = try status(printFixture: "launchctl-print-failed-exit1")
 
-        let state = try LaunchctlClient(processRunner: runner).status(for: label, scope: .userAgent)
+        XCTAssertEqual(runtime.status, .failed)
+        XCTAssertEqual(runtime.lastExitCode, 1)
+    }
 
-        XCTAssertFalse(state.isEnabled)
+    // Captured with `print` exit 0; prints `78: EX_CONFIG`.
+    func testExitCodeSeventyEightIsFailed() throws {
+        let runtime = try status(printFixture: "launchctl-print-failed-exit78")
+
+        XCTAssertEqual(runtime.status, .failed)
+        XCTAssertEqual(runtime.lastExitCode, 78)
+    }
+
+    // Captured with `print` exit 0.
+    func testTerminatingSignalIsFailed() throws {
+        let runtime = try status(printFixture: "launchctl-print-signal")
+
+        XCTAssertEqual(runtime.status, .failed)
+        XCTAssertNotNil(runtime.lastTerminatingSignal)
+        XCTAssertNil(runtime.lastExitCode)
+    }
+
+    // Captured with `print` exit 113.
+    func testNotFoundIsStoppedWithStderrOutput() throws {
+        let runtime = try status(printFixture: "launchctl-print-not-found", exitCode: 113)
+
+        XCTAssertEqual(runtime.status, .stopped)
+        XCTAssertFalse(runtime.isLoaded)
+        XCTAssertEqual(runtime.rawOutput, try launchctlFixture("launchctl-print-not-found"))
+    }
+
+    func testPrintWithOtherNonZeroExitThrows() throws {
+        XCTAssertThrowsError(try status(printFixture: "launchctl-print-not-found", exitCode: 1)) { error in
+            let error = error as? LaunchctlError
+            XCTAssertEqual(error?.exitCode, 1)
+            XCTAssertEqual(error?.arguments, ["print", self.userDomain(for: self.label)])
+        }
+    }
+
+    // Captured with `print-disabled` exit 0.
+    func testDisabledLabelsParsesOnlyDisabledEntries() throws {
+        let runner = FixtureProcessRunner()
+        let client = LaunchctlClient(processRunner: runner)
+
+        let labels = try client.disabledLabels(scope: .userAgent)
+
+        XCTAssertEqual(labels, ["dev.launchcrate.test.fixture"])
+        XCTAssertEqual(runner.calls, [["print-disabled", "gui/\(getuid())"]])
+        XCTAssertTrue(try client.status(for: service(), disabledLabels: labels).isDisabled)
+        XCTAssertFalse(try client.status(for: service("dev.launchcrate.test.fixture2"), disabledLabels: labels).isDisabled)
+    }
+
+    func testSystemDaemonUsesSystemDomain() throws {
+        let runner = FixtureProcessRunner()
+        let client = LaunchctlClient(processRunner: runner)
+
+        _ = try client.status(for: service("com.example.daemon", scope: .systemDaemon), disabledLabels: [])
+        _ = try client.disabledLabels(scope: .systemDaemon)
+
+        XCTAssertEqual(runner.calls, [["print", "system/com.example.daemon"], ["print-disabled", "system"]])
     }
 
     func testEnableInvokesCorrectSubcommand() throws {
-        let runner = StubProcessRunner(outputs: [:], returnDefaultWhenMissing: true)
+        let runner = FixtureProcessRunner()
         let client = LaunchctlClient(processRunner: runner)
 
         try client.enable(label: "com.example.test", scope: .userAgent)
 
-        XCTAssertEqual(runner.capturedCalls.count, 1)
-        XCTAssertEqual(runner.capturedCalls[0].executable, "/bin/launchctl")
-        XCTAssertEqual(runner.capturedCalls[0].arguments, ["enable", userDomain(for: "com.example.test")])
+        XCTAssertEqual(runner.calls, [["enable", userDomain(for: "com.example.test")]])
     }
 
     func testDisableInvokesCorrectSubcommand() throws {
-        let runner = StubProcessRunner(outputs: [:], returnDefaultWhenMissing: true)
+        let runner = FixtureProcessRunner()
         let client = LaunchctlClient(processRunner: runner)
 
         try client.disable(label: "com.example.test", scope: .userAgent)
 
-        XCTAssertEqual(runner.capturedCalls.count, 1)
-        XCTAssertEqual(runner.capturedCalls[0].executable, "/bin/launchctl")
-        XCTAssertEqual(runner.capturedCalls[0].arguments, ["disable", userDomain(for: "com.example.test")])
+        XCTAssertEqual(runner.calls, [["disable", userDomain(for: "com.example.test")]])
     }
 
     func testStartInvokesKickstart() throws {
-        let runner = StubProcessRunner(outputs: [:], returnDefaultWhenMissing: true)
+        let runner = FixtureProcessRunner()
         let client = LaunchctlClient(processRunner: runner)
 
         try client.start(label: "com.example.test", scope: .userAgent)
 
-        XCTAssertEqual(runner.capturedCalls.count, 1)
-        XCTAssertEqual(runner.capturedCalls[0].executable, "/bin/launchctl")
-        XCTAssertEqual(runner.capturedCalls[0].arguments, ["kickstart", "-k", userDomain(for: "com.example.test")])
+        XCTAssertEqual(runner.calls, [["kickstart", "-k", userDomain(for: "com.example.test")]])
     }
 
     func testStopInvokesBootout() throws {
-        let runner = StubProcessRunner(outputs: [:], returnDefaultWhenMissing: true)
+        let runner = FixtureProcessRunner()
         let client = LaunchctlClient(processRunner: runner)
 
         try client.stop(label: "com.example.test", scope: .userAgent)
 
-        XCTAssertEqual(runner.capturedCalls.count, 1)
-        XCTAssertEqual(runner.capturedCalls[0].executable, "/bin/launchctl")
-        XCTAssertEqual(runner.capturedCalls[0].arguments, ["bootout", userDomain(for: "com.example.test")])
+        XCTAssertEqual(runner.calls, [["bootout", userDomain(for: "com.example.test")]])
     }
 
     func testRestartInvokesStopThenStart() throws {
-        let runner = StubProcessRunner(outputs: [:], returnDefaultWhenMissing: true)
+        let runner = FixtureProcessRunner()
         let client = LaunchctlClient(processRunner: runner)
 
         try client.restart(label: "com.example.test", scope: .userAgent)
 
-        XCTAssertEqual(runner.capturedCalls.count, 2)
-        XCTAssertEqual(runner.capturedCalls[0].arguments, ["bootout", userDomain(for: "com.example.test")])
-        XCTAssertEqual(runner.capturedCalls[1].arguments, ["kickstart", "-k", userDomain(for: "com.example.test")])
+        XCTAssertEqual(runner.calls, [
+            ["bootout", userDomain(for: "com.example.test")],
+            ["kickstart", "-k", userDomain(for: "com.example.test")],
+        ])
     }
 
     func testMutationMethodsUseSystemDomainForSystemDaemon() throws {
-        let runner = StubProcessRunner(outputs: [:], returnDefaultWhenMissing: true)
+        let runner = FixtureProcessRunner()
         let client = LaunchctlClient(processRunner: runner)
 
         try client.enable(label: "com.example.daemon", scope: .systemDaemon)
 
-        XCTAssertEqual(runner.capturedCalls[0].arguments, ["enable", "system/com.example.daemon"])
+        XCTAssertEqual(runner.calls, [["enable", "system/com.example.daemon"]])
     }
 
     func testPrivilegePolicyBlocksMutatingSystemScopes() {
@@ -201,39 +182,5 @@ final class LaunchctlClientTests: XCTestCase {
         let policy = PrivilegePolicy()
 
         XCTAssertTrue(policy.canControl(scope: .userAgent))
-    }
-
-    func testLoadedWithNonZeroExitCodeReportsHealthy() throws {
-        let label = "com.example.crashing"
-        let runner = StubProcessRunner(outputs: [
-            ["/bin/launchctl", "print", userDomain(for: label)]: ProcessOutput(
-                status: 0,
-                stdout: "state = running\nlast exit code = 78\ndisabled = false\n",
-                stderr: ""
-            )
-        ])
-
-        let state = try LaunchctlClient(processRunner: runner).status(for: label, scope: .userAgent)
-
-        XCTAssertTrue(state.isLoaded)
-        XCTAssertEqual(state.health, .healthy)
-        XCTAssertEqual(state.lastExitCode, 78)
-    }
-
-    func testStatusParsesStdoutOnly() throws {
-        let label = "com.example.stderr"
-        let runner = StubProcessRunner(outputs: [
-            ["/bin/launchctl", "print", userDomain(for: label)]: ProcessOutput(
-                status: 0,
-                stdout: "state = waiting\nlast exit code = 0\ndisabled = false\n",
-                stderr: "warning: some stderr noise\n"
-            )
-        ])
-
-        let state = try LaunchctlClient(processRunner: runner).status(for: label, scope: .userAgent)
-
-        XCTAssertTrue(state.isLoaded)
-        XCTAssertTrue(state.isEnabled)
-        XCTAssertEqual(state.health, .healthy)
     }
 }

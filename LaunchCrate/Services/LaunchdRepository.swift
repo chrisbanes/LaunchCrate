@@ -8,8 +8,14 @@ struct LaunchdRepository {
 
     func refreshServices() async throws -> [LaunchServiceRecord] {
         let services = try discovery.discoverServices()
+        // One print-disabled call per launchd domain that has services.
+        var disabledByDomain: [String: Set<String>] = [:]
         return try services.map { service in
-            let runtime = try launchctl.status(for: service.label, scope: service.scope)
+            let domain = launchctl.domainTarget(for: service.scope)
+            if disabledByDomain[domain] == nil {
+                disabledByDomain[domain] = try launchctl.disabledLabels(scope: service.scope)
+            }
+            let runtime = try launchctl.status(for: service, disabledLabels: disabledByDomain[domain] ?? [])
             let report = diagnostics.makeDiagnostics(document: service.document, runtime: runtime)
             return service.with(
                 runtime: runtime,

@@ -14,7 +14,7 @@ struct DiagnosticsEngine {
             )
         }
 
-        if runtime.health == .healthy {
+        if runtime.status != .failed {
             return ServiceDiagnostics(
                 summary: "Service is healthy",
                 likelyCause: "No obvious problems were detected.",
