@@ -2,7 +2,10 @@ import SwiftUI
 
 struct ServiceInspectorView: View {
     @Bindable var model: ServiceInspectorViewModel
+    let onEdit: () -> Void
+    let onDelete: () -> Void
     @State private var actionError: String?
+    @State private var confirmingDelete = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -19,6 +22,17 @@ struct ServiceInspectorView: View {
                 Button("Start") { perform(.start) }
                 Button("Stop") { perform(.stop) }
                 Button("Restart") { perform(.restart) }
+                Spacer()
+                Button("Edit…", action: onEdit)
+                    .disabled(!model.record.canEdit)
+                Button("Delete…", role: .destructive) { confirmingDelete = true }
+                    .disabled(!model.record.canEdit)
+            }
+            .confirmationDialog("Delete \(model.record.label)?", isPresented: $confirmingDelete) {
+                Button("Move to Trash", role: .destructive, action: onDelete)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(model.deleteConfirmationMessage)
             }
             Picker("Tab", selection: $model.selectedTab) {
                 Text("Overview").tag(ServiceInspectorViewModel.Tab.overview)

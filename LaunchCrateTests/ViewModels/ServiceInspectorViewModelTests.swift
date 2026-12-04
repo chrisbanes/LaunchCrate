@@ -32,4 +32,11 @@ final class ServiceInspectorViewModelTests: XCTestCase {
             XCTAssertEqual(error as? LaunchctlError, LaunchctlError(arguments: ["bootout", "gui/\(getuid())/com.example.user"], exitCode: 113, stderr: stderr))
         }
     }
+
+    func testDeleteConfirmationNamesLabelAndPath() {
+        XCTAssertEqual(
+            ServiceInspectorViewModel(record: sampleRecord(label: "com.example.test")).deleteConfirmationMessage,
+            "com.example.test will be unloaded and /tmp/com.example.test.plist moved to the Trash."
+        )
+    }
 }

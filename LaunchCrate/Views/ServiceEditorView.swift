@@ -7,6 +7,7 @@ struct ServiceEditorView: View {
         HStack(spacing: 24) {
             Form {
                 TextField("Label", text: $model.label)
+                    .disabled(!model.isLabelEditable)
                 TextField("Executable Path", text: $model.program)
                 TextField("Arguments", text: $model.arguments)
                 Toggle("Run At Load", isOn: $model.runAtLoad)
