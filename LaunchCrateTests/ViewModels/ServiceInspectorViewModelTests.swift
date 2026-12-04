@@ -91,4 +91,63 @@ final class ServiceInspectorViewModelTests: XCTestCase {
 
         XCTAssertEqual(model.deleteConfirmationMessage, "/tmp/bad.plist will be moved to the Trash.")
     }
+
+    // MARK: - Action banner
+
+    private let target = "gui/\(getuid())/com.example.user"
+
+    private func failingRestartModel() throws -> (ServiceInspectorViewModel, FixtureProcessRunner) {
+        let runner = FixtureProcessRunner()
+        runner.subcommandOutputs["kickstart"] = ProcessOutput(status: 113, stdout: "", stderr: try launchctlFixture("launchctl-kickstart-not-found"))
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "com.example.user"), launchctl: LaunchctlClient(processRunner: runner))
+        return (model, runner)
+    }
+
+    func testFailedActionSetsBanner() throws {
+        let (model, _) = try failingRestartModel()
+
+        model.run(.restart)
+
+        XCTAssertEqual(model.actionFailure?.summary, "Couldn't restart: service not found in your session")
+        XCTAssertEqual(model.actionFailure?.details?.arguments, ["kickstart", "-k", target])
+    }
+
+    func testDismissClearsBanner() throws {
+        let (model, _) = try failingRestartModel()
+        model.run(.restart)
+        XCTAssertNotNil(model.actionFailure)
+
+        model.clearActionFailure()
+
+        XCTAssertNil(model.actionFailure)
+    }
+
+    func testNextSuccessfulActionClearsBanner() throws {
+        let (model, runner) = try failingRestartModel()
+        model.run(.restart)
+        XCTAssertNotNil(model.actionFailure)
+
+        runner.subcommandOutputs["kickstart"] = nil
+        model.run(.restart)
+
+        XCTAssertNil(model.actionFailure)
+    }
+
+    func testUnavailableControlSetsBannerWithoutDetails() {
+        let record = sampleRecord(label: "com.example.daemon", scope: .systemDaemon, status: .failed, canEdit: false, canControl: false)
+        let model = ServiceInspectorViewModel(record: record)
+
+        model.run(.start)
+
+        XCTAssertEqual(model.actionFailure?.summary, "Couldn't start: Control actions are unavailable for this scope.")
+        XCTAssertNil(model.actionFailure?.details)
+    }
+
+    func testReportFailureSetsBanner() {
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "com.example.user"))
+
+        model.reportFailure(LaunchctlError(arguments: ["bootstrap", "gui/1", "/tmp/x.plist"], exitCode: 5, stderr: "Bootstrap failed: 5"), verb: "save")
+
+        XCTAssertEqual(model.actionFailure?.summary, "Couldn't save: launchd reported an input/output error")
+    }
 }
