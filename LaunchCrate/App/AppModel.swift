@@ -37,11 +37,12 @@ final class AppModel {
         return AppModel(repository: repository, preferencesStore: store)
     }
 
-    func refresh() async throws {
-        let previousSelection = selectedRecord?.id
+    /// Reloads all records and selects `id`, else the previous selection, else the first record.
+    func refresh(selecting id: String? = nil) async throws {
+        let selection = id ?? selectedRecord?.id
         let records = try await repository.refreshServices()
         listViewModel.records = records
-        selectedRecord = records.first(where: { $0.id == previousSelection }) ?? records.first
+        selectedRecord = records.first(where: { $0.id == selection }) ?? records.first
         inspectorViewModel = selectedRecord.map { ServiceInspectorViewModel(record: $0, launchctl: repository.launchctl) }
         errorMessage = nil
     }
@@ -52,6 +53,28 @@ final class AppModel {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func createService(_ document: LaunchdPlistDocument) async throws {
+        try await performThenRefresh { try repository.createUserService(document).id }
+    }
+
+    func saveService(_ record: LaunchServiceRecord, document: LaunchdPlistDocument) async throws {
+        try await performThenRefresh { try repository.saveUserService(record.service, document: document); return nil }
+    }
+
+    func deleteService(_ record: LaunchServiceRecord) async throws {
+        try await performThenRefresh { try repository.deleteUserService(record.service); return nil }
+    }
+
+    /// Refreshes even after a partial failure, so the list matches disk and launchd, then rethrows.
+    /// `operation` returns the id to select, or nil to keep the current selection.
+    private func performThenRefresh(_ operation: () throws -> String?) async throws {
+        var selection: String?
+        var failure: Error?
+        do { selection = try operation() } catch { failure = error }
+        try await refresh(selecting: selection)
+        if let failure { throw failure }
     }
 
     func selectRecord(_ record: LaunchServiceRecord?) {
