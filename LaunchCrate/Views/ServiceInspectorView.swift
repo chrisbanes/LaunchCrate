@@ -19,6 +19,9 @@ struct ServiceInspectorView: View {
             if let fileActionError = model.fileActionError {
                 Text(fileActionError).foregroundStyle(.red)
             }
+            if model.record.lintError != nil {
+                Button("Reveal in Finder") { model.revealInFinder() }
+            }
             HStack {
                 Button("Enable") { perform(.enable) }
                 Button("Disable") { perform(.disable) }

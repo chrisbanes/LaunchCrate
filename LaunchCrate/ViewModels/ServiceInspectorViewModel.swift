@@ -32,6 +32,11 @@ final class ServiceInspectorViewModel {
         fileActionError = workspace.open(URL(filePath: file.path)) ? nil : "Couldn't open \(file.path)."
     }
 
+    func revealInFinder() {
+        fileActionError = nil
+        workspace.activateFileViewerSelecting([URL(filePath: record.plistPath)])
+    }
+
     var warningBanner: String? {
         if record.lintError != nil { return "This plist can't be parsed, so it can't be controlled or edited." }
         guard !record.canControl else { return nil }

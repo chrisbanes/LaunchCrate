@@ -69,4 +69,13 @@ final class ServiceInspectorViewModelTests: XCTestCase {
         model.openLog(log)
         XCTAssertNil(model.fileActionError)
     }
+
+    func testRevealInFinderSelectsPlist() {
+        let workspace = RecordingWorkspace()
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "bad", canEdit: false, canControl: false, lintError: "x"), workspace: workspace)
+
+        model.revealInFinder()
+
+        XCTAssertEqual(workspace.revealed, [[URL(filePath: "/tmp/bad.plist")]])
+    }
 }
