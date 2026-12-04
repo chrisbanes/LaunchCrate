@@ -12,4 +12,6 @@ struct LaunchdPlistDocument: Equatable {
     var standardErrorPath: String?
     var startInterval: Int?
     var unmappedValues: [String: AnyHashable]
+    /// The parsed plist this document was decoded from; lets encode keep untouched keys exactly as read.
+    var sourceProperties: NSDictionary?
 }

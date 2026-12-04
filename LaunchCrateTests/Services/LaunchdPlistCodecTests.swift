@@ -76,6 +76,128 @@ final class LaunchdPlistCodecTests: XCTestCase {
         XCTAssertEqual(original.unmappedValues["CustomKey"], roundTripped.unmappedValues["CustomKey"])
     }
 
+    func testFixturesRoundTripExactly() throws {
+        let names = [
+            "valid-user-agent", "unknown-keys-agent", "keepalive-dict-agent", "absent-defaults-agent",
+            "empty-collections-agent", "mistyped-known-keys-agent", "real-values-agent"
+        ]
+        let codec = LaunchdPlistCodec()
+        for name in names {
+            let data = try fixtureData(named: name)
+            let original = try PropertyListSerialization.propertyList(from: data, format: nil)
+            let roundTripped = try PropertyListSerialization.propertyList(
+                from: try codec.encode(try codec.decode(data)), format: nil
+            )
+            XCTAssertEqual(propertyListDifferences(original, roundTripped), [], name)
+        }
+    }
+
+    func testMistypedKnownKeysArePreservedAsUnmapped() throws {
+        let document = try LaunchdPlistCodec().decode(try fixtureData(named: "mistyped-known-keys-agent"))
+
+        XCTAssertNil(document.startInterval)
+        XCTAssertFalse(document.runAtLoad)
+        XCTAssertTrue(document.environmentVariables.isEmpty)
+        XCTAssertEqual(Set(document.unmappedValues.keys), ["EnvironmentVariables", "StartInterval", "RunAtLoad"])
+    }
+
+    func testEditedGuidedFieldIsWritten() throws {
+        let codec = LaunchdPlistCodec()
+        var document = try codec.decode(try fixtureData(named: "absent-defaults-agent"))
+        document.runAtLoad = true
+        document.environmentVariables = ["K": "V"]
+
+        let root = try parsedRoot(try codec.encode(document))
+
+        XCTAssertEqual(propertyListDifferences(
+            ["Label": "com.example.absentdefaults", "ProgramArguments": ["/usr/bin/true"],
+             "RunAtLoad": true, "EnvironmentVariables": ["K": "V"]] as [String: Any],
+            root
+        ), [])
+    }
+
+    func testEditedMistypedKnownKeyIsWritten() throws {
+        let codec = LaunchdPlistCodec()
+        var document = try codec.decode(try fixtureData(named: "mistyped-known-keys-agent"))
+        document.runAtLoad = true
+
+        let root = try parsedRoot(try codec.encode(document))
+
+        XCTAssertEqual(propertyListDifferences(true, root["RunAtLoad"] as Any), [])
+        XCTAssertEqual(root["StartInterval"] as? String, "60")
+    }
+
+    func testReassigningEveryFieldKeepsSourceExactly() throws {
+        let codec = LaunchdPlistCodec()
+        for name in ["valid-user-agent", "absent-defaults-agent", "empty-collections-agent", "mistyped-known-keys-agent"] {
+            let data = try fixtureData(named: name)
+            let d = try codec.decode(data)
+            // Mirrors ServiceEditorViewModel.builtDocument, which rebuilds every guided field on save.
+            let rebuilt = LaunchdPlistDocument(
+                label: d.label, program: d.program, programArguments: d.programArguments, runAtLoad: d.runAtLoad,
+                keepAlive: d.keepAlive, workingDirectory: d.workingDirectory, environmentVariables: d.environmentVariables,
+                standardOutPath: d.standardOutPath, standardErrorPath: d.standardErrorPath,
+                startInterval: d.startInterval, unmappedValues: d.unmappedValues, sourceProperties: d.sourceProperties
+            )
+            let original = try PropertyListSerialization.propertyList(from: data, format: nil)
+            let roundTripped = try PropertyListSerialization.propertyList(from: try codec.encode(rebuilt), format: nil)
+            XCTAssertEqual(propertyListDifferences(original, roundTripped), [], name)
+        }
+    }
+
+    func testClearedOptionalIsRemoved() throws {
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>Label</key>
+            <string>com.example.cleared</string>
+            <key>StandardOutPath</key>
+            <string>/tmp/out.log</string>
+        </dict>
+        </plist>
+        """
+        let codec = LaunchdPlistCodec()
+        var document = try codec.decode(Data(plist.utf8))
+        document.standardOutPath = nil
+
+        XCTAssertNil(try parsedRoot(try codec.encode(document))["StandardOutPath"])
+    }
+
+    func testEditedUnmappedValueIsWritten() throws {
+        let codec = LaunchdPlistCodec()
+        var document = try codec.decode(try fixtureData(named: "keepalive-dict-agent"))
+        document.unmappedValues["CustomKey"] = "changed"
+
+        let root = try parsedRoot(try codec.encode(document))
+
+        XCTAssertEqual(root["CustomKey"] as? String, "changed")
+        XCTAssertNotNil(root["KeepAlive"] as? [String: Any])
+    }
+
+    func testRemovedUnmappedValueIsDropped() throws {
+        let codec = LaunchdPlistCodec()
+        var document = try codec.decode(try fixtureData(named: "keepalive-dict-agent"))
+        document.unmappedValues["CustomKey"] = nil
+
+        XCTAssertNil(try parsedRoot(try codec.encode(document))["CustomKey"])
+    }
+
+    func testNewDocumentEncodingUnchanged() throws {
+        let document = LaunchdPlistDocument(
+            label: "com.example.new", program: nil, programArguments: [],
+            runAtLoad: false, keepAlive: false, workingDirectory: nil, environmentVariables: [:],
+            standardOutPath: nil, standardErrorPath: nil, startInterval: nil, unmappedValues: [:]
+        )
+
+        let root = try parsedRoot(try LaunchdPlistCodec().encode(document))
+
+        XCTAssertEqual(propertyListDifferences(
+            ["Label": "com.example.new", "RunAtLoad": false, "KeepAlive": false] as [String: Any], root
+        ), [])
+    }
+
     func testDecodeKeepAliveBoolWorks() throws {
         let plist = """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -158,6 +280,10 @@ final class ServiceScopeTests: XCTestCase {
 private func fixtureData(named name: String) throws -> Data {
     let url = try XCTUnwrap(Bundle(for: FixtureBundleToken.self).url(forResource: name, withExtension: "plist"))
     return try Data(contentsOf: url)
+}
+
+private func parsedRoot(_ data: Data) throws -> [String: Any] {
+    try XCTUnwrap(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
 }
 
 private final class FixtureBundleToken {}
