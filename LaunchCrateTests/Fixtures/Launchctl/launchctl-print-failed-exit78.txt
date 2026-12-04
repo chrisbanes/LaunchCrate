@@ -1,0 +1,60 @@
+gui/501/dev.launchcrate.test.fixture = {
+	active count = 0
+	path = /private/var/folders/k6/qdrr06ls5zv2cp7076j6qnmw0000gn/T/tmp.HnmX10jjrY/dev.launchcrate.test.fixture.plist
+	type = LaunchAgent
+	state = not running
+
+	program = /bin/sh
+	arguments = {
+		/bin/sh
+		-c
+		exit 78
+	}
+
+	inherited environment = {
+		SSH_AUTH_SOCK => /var/run/com.apple.launchd.YNSacAb59W/Listeners
+	}
+
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	environment = {
+		OSLogRateLimit => 64
+		XPC_SERVICE_NAME => dev.launchcrate.test.fixture
+	}
+
+	domain = gui/501 [100029]
+	asid = 100029
+	minimum runtime = 10
+	exit timeout = 5
+	runs = 1
+	last exit code = 78: EX_CONFIG
+
+	resource coalition = {
+		ID = 176385
+		type = resource
+		state = active
+		active count = 1
+		name = dev.launchcrate.test.fixture
+	}
+
+	jetsam coalition = {
+		ID = 176386
+		type = jetsam
+		state = active
+		active count = 1
+		name = dev.launchcrate.test.fixture
+	}
+
+	spawn type = daemon (3)
+	jetsam priority = 40
+	jetsam memory limit (active) = (unlimited)
+	jetsam memory limit (inactive) = (unlimited)
+	jetsamproperties category = daemon
+	jetsam thread limit = 32
+	cpumon = default
+	sanitizer flags = 0x0
+
+	properties = inferred program
+}

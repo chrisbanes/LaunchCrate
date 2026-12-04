@@ -1,2 +1,0 @@
-state = failed
-last exit code = 78
