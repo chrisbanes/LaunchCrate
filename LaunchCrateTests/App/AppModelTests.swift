@@ -164,6 +164,9 @@ final class AppModelTests: XCTestCase {
             XCTAssertEqual(((error as? PlistWrittenError)?.underlying as? LaunchctlError)?.arguments.first, "print-disabled")
         }
         XCTAssertEqual(files.writes.count, 1)
+        // Reported as the refresh failure it is, not as a failed create.
+        XCTAssertEqual(model.errorMessage?.hasPrefix("launchctl print-disabled"), true, model.errorMessage ?? "nil")
+        XCTAssertNil(model.inspectorViewModel?.actionFailure)
     }
 
     // MARK: - Refresh after actions and the inspector banner
@@ -273,5 +276,22 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(model.errorMessage?.hasPrefix("Couldn't create: Label") == true, model.errorMessage ?? "nil")
         XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.a")
         XCTAssertNil(model.inspectorViewModel?.actionFailure)
+    }
+
+    func testDeleteFailureReportsOnThatInspector() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a", "com.example.b"], loaded: true)
+        runner.subcommandOutputs["bootout"] = ProcessOutput(status: 1, stdout: "", stderr: "Boot-out failed: 1: Operation not permitted")
+        try await model.refresh()
+        let record = model.listViewModel.records[1]
+        model.selectRecord(record)
+
+        do {
+            try await model.deleteService(record)
+            XCTFail("expected bootout failure")
+        } catch {}
+
+        XCTAssertEqual(model.selectedRecord?.id, record.id)
+        XCTAssertEqual(model.inspectorViewModel?.actionFailure?.summary, "Couldn't delete: permission denied")
+        XCTAssertNil(model.errorMessage)
     }
 }

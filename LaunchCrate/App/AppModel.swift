@@ -71,7 +71,7 @@ final class AppModel {
     }
 
     /// Shows a failure on the inspector of `recordID`, or on the window banner when that service isn't selected.
-    func reportFailure(_ error: Error, verb: String, recordID: String?) {
+    func reportFailure(_ error: Error, verb: String, recordID: String) {
         if let inspector = inspectorViewModel, inspector.record.id == recordID {
             inspector.reportFailure(error, verb: verb)
         } else {
@@ -99,8 +99,15 @@ final class AppModel {
     private func performThenRefresh(verb: String, recordID: String, selecting id: String? = nil, _ operation: () throws -> Void) async throws {
         var failure: Error?
         do { try operation() } catch { failure = error }
-        // A refresh failure after a successful operation still means the change reached disk.
-        do { try await refresh(selecting: id) } catch { failure = failure ?? PlistWrittenError(underlying: error) }
+        do {
+            try await refresh(selecting: id)
+        } catch {
+            // The change reached disk and only the refresh failed: report it as a refresh failure, not a failed action.
+            if failure == nil {
+                errorMessage = error.localizedDescription
+                throw PlistWrittenError(underlying: error)
+            }
+        }
         if let failure {
             reportFailure(failure, verb: verb, recordID: recordID)
             throw failure
