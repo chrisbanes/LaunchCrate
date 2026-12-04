@@ -33,7 +33,7 @@ extension LaunchctlClient {
     }
 }
 
-private func mockDocument(label: String) -> LaunchdPlistDocument {
+func mockDocument(label: String = "com.example.test") -> LaunchdPlistDocument {
     LaunchdPlistDocument(
         label: label, program: "/usr/bin/true", programArguments: ["/usr/bin/true"],
         runAtLoad: true, keepAlive: false, workingDirectory: nil, environmentVariables: [:],
@@ -41,7 +41,7 @@ private func mockDocument(label: String) -> LaunchdPlistDocument {
     )
 }
 
-private func mockServices(_ labels: [String]) -> [LaunchService] {
+func mockServices(_ labels: [String]) -> [LaunchService] {
     labels.map { label in
         let dir = ServiceScope.userAgent.plistDirectory.path()
         return LaunchService(label: label, scope: .userAgent, plistPath: "\(dir)/\(label).plist", document: mockDocument(label: label))

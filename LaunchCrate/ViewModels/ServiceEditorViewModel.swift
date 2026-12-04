@@ -46,54 +46,46 @@ final class ServiceEditorViewModel {
     }
 
     var rawPreview: String {
-        let data = try? codec.encode(builtDocument)
+        let data = try? LaunchdPlistCodec().encode(builtDocument)
         return String(data: data ?? Data(), encoding: .utf8) ?? ""
     }
 
-    private let codec = LaunchdPlistCodec()
-
     var builtDocument: LaunchdPlistDocument {
-        let argumentsList = parseArguments(arguments)
-        return LaunchdPlistDocument(
-            label: label,
-            program: program,
-            programArguments: argumentsList,
-            runAtLoad: runAtLoad,
-            keepAlive: keepAlive,
-            workingDirectory: existingRecord?.document.workingDirectory,
-            environmentVariables: existingRecord?.document.environmentVariables ?? [:],
-            standardOutPath: standardOutPath.isEmpty ? nil : standardOutPath,
-            standardErrorPath: standardErrorPath.isEmpty ? nil : standardErrorPath,
-            startInterval: existingRecord?.document.startInterval,
-            unmappedValues: existingRecord?.document.unmappedValues ?? [:]
+        // Start from the existing document so fields the editor doesn't expose survive a save.
+        var document = existingRecord?.document ?? LaunchdPlistDocument(
+            label: "", program: nil, programArguments: [], runAtLoad: false, keepAlive: false,
+            workingDirectory: nil, environmentVariables: [:], standardOutPath: nil, standardErrorPath: nil,
+            startInterval: nil, unmappedValues: [:]
         )
+        document.label = label
+        document.program = program
+        document.programArguments = parseArguments(arguments)
+        document.runAtLoad = runAtLoad
+        document.keepAlive = keepAlive
+        document.standardOutPath = standardOutPath.isEmpty ? nil : standardOutPath
+        document.standardErrorPath = standardErrorPath.isEmpty ? nil : standardErrorPath
+        return document
     }
 
     private func parseArguments(_ input: String) -> [String] {
         var result: [String] = []
         var current = ""
-        var inQuotes = false
         var quoteChar: Character?
         var iterator = input.makeIterator()
         while let char = iterator.next() {
             if char == "\\" {
-                if let next = iterator.next() {
-                    if inQuotes && next != quoteChar && next != "\\" {
-                        current.append(char)
-                        current.append(next)
-                    } else {
-                        current.append(next)
-                    }
+                guard let next = iterator.next() else { break }
+                if quoteChar != nil && next != quoteChar && next != "\\" {
+                    current.append(char)
                 }
-            } else if inQuotes {
-                if char == quoteChar {
-                    inQuotes = false
+                current.append(next)
+            } else if let openQuote = quoteChar {
+                if char == openQuote {
                     quoteChar = nil
                 } else {
                     current.append(char)
                 }
             } else if char == "\"" || char == "'" {
-                inQuotes = true
                 quoteChar = char
             } else if char == " " || char == "\t" {
                 if !current.isEmpty {

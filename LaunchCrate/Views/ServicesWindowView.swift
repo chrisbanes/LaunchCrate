@@ -26,11 +26,7 @@ struct ServicesWindowView: View {
             }
         }
         .task {
-            do {
-                try await model.refresh()
-            } catch {
-                model.errorMessage = error.localizedDescription
-            }
+            await model.refreshReportingErrors()
             if preferencesModel == nil {
                 preferencesModel = PreferencesViewModel(store: model.preferencesStore)
             }
@@ -65,17 +61,12 @@ struct ServicesWindowView: View {
             CreateServiceView { document in
                 do {
                     try model.repository.saveUserService(document: document)
-                    showingCreateSheet = false
-                    Task {
-                        do {
-                            try await model.refresh()
-                        } catch {
-                            model.errorMessage = error.localizedDescription
-                        }
-                    }
                 } catch {
                     model.errorMessage = error.localizedDescription
+                    return
                 }
+                showingCreateSheet = false
+                Task { await model.refreshReportingErrors() }
             }
             .frame(minWidth: 960, minHeight: 640)
         }

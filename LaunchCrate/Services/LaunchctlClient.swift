@@ -31,7 +31,7 @@ struct LaunchctlClient {
         let health: ServiceRuntimeState.Health
         if loaded {
             health = .healthy
-        } else if exitCode != nil {
+        } else if let exitCode {
             health = exitCode == 0 ? .healthy : .failed
         } else {
             health = .unknown

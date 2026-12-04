@@ -12,25 +12,24 @@ struct LaunchdPlistCodec {
 
         var unknown = root
             .filter { !knownKeys.contains($0.key) }
-            .compactMapValues { ($0 as? AnyHashable).map(AnyEquatable.init) }
+            .compactMapValues { $0 as? AnyHashable }
 
         let keepAlive: Bool
         if let boolValue = root["KeepAlive"] as? Bool {
             keepAlive = boolValue
         } else if let keepAliveValue = root["KeepAlive"], let hashable = keepAliveValue as? AnyHashable {
-            unknown["KeepAlive"] = AnyEquatable(hashable)
+            unknown["KeepAlive"] = hashable
             keepAlive = false
         } else {
             keepAlive = false
         }
 
-        let labelValue = root["Label"] as? String
-        guard let labelValue, !labelValue.trimmingCharacters(in: .whitespaces).isEmpty else {
+        guard let label = root["Label"] as? String, !label.trimmingCharacters(in: .whitespaces).isEmpty else {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Missing or empty Label key"))
         }
 
         return LaunchdPlistDocument(
-            label: labelValue,
+            label: label,
             program: root["Program"] as? String,
             programArguments: root["ProgramArguments"] as? [String] ?? [],
             runAtLoad: root["RunAtLoad"] as? Bool ?? false,

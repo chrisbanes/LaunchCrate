@@ -46,6 +46,14 @@ final class AppModel {
         errorMessage = nil
     }
 
+    func refreshReportingErrors() async {
+        do {
+            try await refresh()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func selectRecord(_ record: LaunchServiceRecord?) {
         selectedRecord = record
         inspectorViewModel = record.map { ServiceInspectorViewModel(record: $0, launchctl: repository.launchctl) }

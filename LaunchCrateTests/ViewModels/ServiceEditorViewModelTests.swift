@@ -18,26 +18,16 @@ final class ServiceEditorViewModelTests: XCTestCase {
         XCTAssertEqual(model.scopeWarning, "System services are read-only until privileged support is implemented.")
     }
 
+    private func record(editing edit: (inout LaunchdPlistDocument) -> Void) -> LaunchServiceRecord {
+        let base = sampleRecord(label: "com.example.test")
+        var document = base.document
+        edit(&document)
+        return LaunchService(label: base.label, scope: base.scope, plistPath: base.plistPath, document: document)
+            .with(runtime: base.runtime, diagnostics: base.diagnostics, canEdit: base.canEdit, canControl: base.canControl)
+    }
+
     func testArgumentsRoundTripWithSpaces() {
-        let document = LaunchdPlistDocument(
-            label: "com.example.test",
-            program: "/usr/bin/env",
-            programArguments: ["/usr/bin/env", "swift", "run", "my tool"],
-            runAtLoad: false,
-            keepAlive: false,
-            workingDirectory: nil,
-            environmentVariables: [:],
-            standardOutPath: nil,
-            standardErrorPath: nil,
-            startInterval: nil,
-            unmappedValues: [:]
-        )
-        let record = LaunchService(label: "com.example.test", scope: .userAgent, plistPath: "/tmp/test.plist", document: document).with(
-            runtime: .init(isLoaded: false, isEnabled: true, lastExitCode: nil, rawOutput: "", health: .unknown),
-            diagnostics: .init(summary: "", likelyCause: "", warnings: [], rawDetails: ""),
-            canEdit: true,
-            canControl: true
-        )
+        let record = record { $0.programArguments = ["/usr/bin/env", "swift", "run", "my tool"] }
         let model = ServiceEditorViewModel(record: record, privilegePolicy: PrivilegePolicy())
 
         XCTAssertTrue(model.arguments.contains("\"my tool\""))
@@ -54,25 +44,7 @@ final class ServiceEditorViewModelTests: XCTestCase {
     }
 
     func testStartIntervalPreservedFromExistingRecord() {
-        let document = LaunchdPlistDocument(
-            label: "com.example.scheduled",
-            program: "/usr/bin/true",
-            programArguments: ["/usr/bin/true"],
-            runAtLoad: false,
-            keepAlive: false,
-            workingDirectory: nil,
-            environmentVariables: [:],
-            standardOutPath: nil,
-            standardErrorPath: nil,
-            startInterval: 300,
-            unmappedValues: [:]
-        )
-        let record = LaunchService(label: "com.example.scheduled", scope: .userAgent, plistPath: "/tmp/test.plist", document: document).with(
-            runtime: .init(isLoaded: false, isEnabled: true, lastExitCode: nil, rawOutput: "", health: .unknown),
-            diagnostics: .init(summary: "", likelyCause: "", warnings: [], rawDetails: ""),
-            canEdit: true,
-            canControl: true
-        )
+        let record = record { $0.startInterval = 300 }
         let model = ServiceEditorViewModel(record: record, privilegePolicy: PrivilegePolicy())
 
         XCTAssertEqual(model.builtDocument.startInterval, 300)

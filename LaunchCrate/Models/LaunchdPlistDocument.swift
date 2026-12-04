@@ -11,5 +11,5 @@ struct LaunchdPlistDocument: Equatable {
     var standardOutPath: String?
     var standardErrorPath: String?
     var startInterval: Int?
-    var unmappedValues: [String: AnyEquatable]
+    var unmappedValues: [String: AnyHashable]
 }
