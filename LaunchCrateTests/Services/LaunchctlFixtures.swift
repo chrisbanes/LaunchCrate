@@ -12,6 +12,8 @@ final class FixtureProcessRunner: ProcessRunning {
     /// `print` fixture and its captured exit status; non-zero statuses return the fixture as stderr.
     var printFixture: (name: String, status: Int32)
     var printDisabledFixture: String
+    /// Output for a specific subcommand, such as `kickstart`, before falling back to `otherOutput`.
+    var subcommandOutputs: [String: ProcessOutput] = [:]
     /// Output for every other subcommand.
     var otherOutput: ProcessOutput
     private(set) var calls: [[String]] = []
@@ -38,7 +40,7 @@ final class FixtureProcessRunner: ProcessRunning {
         case "print-disabled":
             return ProcessOutput(status: 0, stdout: try launchctlFixture(printDisabledFixture), stderr: "")
         default:
-            return otherOutput
+            return arguments.first.flatMap { subcommandOutputs[$0] } ?? otherOutput
         }
     }
 }
