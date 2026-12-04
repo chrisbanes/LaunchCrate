@@ -64,6 +64,28 @@ final class DiagnosticsEngineTests: XCTestCase {
         let report = DiagnosticsEngine(fileExists: { _ in true }).makeDiagnostics(document: document, runtime: runtime)
 
         XCTAssertEqual(report.summary, "Service needs attention")
-        XCTAssertEqual(report.likelyCause, "launchctl reported an unhealthy state.")
+        XCTAssertEqual(report.likelyCause, "The service exited with code 78 (EX_CONFIG: configuration error).")
     }
+
+    func testSignalTerminationNamesTheSignal() {
+        let runtime = ServiceRuntimeState(status: .failed, lastTerminatingSignal: "Terminated: 15")
+        let report = DiagnosticsEngine(fileExists: { _ in true }).makeDiagnostics(document: document(program: "/usr/bin/false"), runtime: runtime)
+
+        XCTAssertEqual(report.likelyCause, "The service was terminated by SIGTERM (Terminated: 15).")
+    }
+
+    func testUnnamedExitCodeIsReported() {
+        let runtime = ServiceRuntimeState(status: .failed, lastExitCode: 1)
+        let report = DiagnosticsEngine(fileExists: { _ in true }).makeDiagnostics(document: document(program: "/usr/bin/false"), runtime: runtime)
+
+        XCTAssertEqual(report.likelyCause, "The service exited with code 1.")
+    }
+}
+
+private func document(program: String, standardOutPath: String? = nil, standardErrorPath: String? = nil) -> LaunchdPlistDocument {
+    LaunchdPlistDocument(
+        label: "com.example.test", program: program, programArguments: [],
+        runAtLoad: true, keepAlive: false, workingDirectory: nil, environmentVariables: [:],
+        standardOutPath: standardOutPath, standardErrorPath: standardErrorPath, startInterval: nil, unmappedValues: [:]
+    )
 }

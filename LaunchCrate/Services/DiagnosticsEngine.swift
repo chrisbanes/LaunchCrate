@@ -25,9 +25,20 @@ struct DiagnosticsEngine {
 
         return ServiceDiagnostics(
             summary: "Service needs attention",
-            likelyCause: "launchctl reported an unhealthy state.",
+            likelyCause: failureCause(runtime),
             warnings: ["Review the raw output for more detail."],
             rawDetails: runtime.rawOutput
         )
+    }
+
+    private func failureCause(_ runtime: ServiceRuntimeState) -> String {
+        if let signal = runtime.lastTerminatingSignal {
+            return "The service was terminated by \(ExitStatusMeaning.describe(terminatingSignal: signal))."
+        }
+        guard let code = runtime.lastExitCode else { return "launchctl reported an unhealthy state." }
+        if let meaning = ExitStatusMeaning.describe(exitCode: code) {
+            return "The service exited with code \(code) (\(meaning))."
+        }
+        return "The service exited with code \(code)."
     }
 }
