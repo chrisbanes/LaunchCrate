@@ -294,4 +294,23 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.inspectorViewModel?.actionFailure?.summary, "Couldn't delete: permission denied")
         XCTAssertNil(model.errorMessage)
     }
+
+    func testSuccessfulSaveWithFailedRefreshClearsEarlierBanner() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a"])
+        try await model.refresh()
+        let record = model.listViewModel.records[0]
+        model.selectRecord(record)
+        model.inspectorViewModel?.reportFailure(restartFailure, verb: "save")
+        runner.subcommandOutputs["print-disabled"] = ProcessOutput(status: 5, stdout: "", stderr: "print-disabled failed")
+
+        do {
+            try await model.saveService(record, document: record.document)
+            XCTFail("expected refresh failure")
+        } catch {
+            XCTAssertTrue(error is PlistWrittenError)
+        }
+
+        XCTAssertNil(model.inspectorViewModel?.actionFailure)
+        XCTAssertNotNil(model.errorMessage)
+    }
 }

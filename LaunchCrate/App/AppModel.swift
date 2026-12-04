@@ -105,6 +105,8 @@ final class AppModel {
             // The change reached disk and only the refresh failed: report it as a refresh failure, not a failed action.
             if failure == nil {
                 errorMessage = error.localizedDescription
+                // The action itself succeeded, so drop an earlier failure shown for this service.
+                if inspectorViewModel?.record.id == recordID { inspectorViewModel?.clearActionFailure() }
                 throw PlistWrittenError(underlying: error)
             }
         }
