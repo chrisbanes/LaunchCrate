@@ -13,6 +13,22 @@ final class DiagnosticsEngineTests: XCTestCase {
         XCTAssertFalse(DiagnosticsEngine.hasAnyExecuteBit(atPath: path))
     }
 
+    func testHasAnyExecuteBitFollowsSymlinks() throws {
+        let target = NSTemporaryDirectory() + UUID().uuidString
+        let link = NSTemporaryDirectory() + UUID().uuidString
+        FileManager.default.createFile(atPath: target, contents: Data())
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: target)
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: target)
+        defer {
+            try? FileManager.default.removeItem(atPath: link)
+            try? FileManager.default.removeItem(atPath: target)
+        }
+
+        XCTAssertFalse(DiagnosticsEngine.hasAnyExecuteBit(atPath: link))
+        try FileManager.default.setAttributes([.posixPermissions: 0o744], ofItemAtPath: target)
+        XCTAssertTrue(DiagnosticsEngine.hasAnyExecuteBit(atPath: link))
+    }
+
     func testMissingExecutableProducesFriendlyCause() {
         let document = LaunchdPlistDocument(
             label: "com.example.failed",

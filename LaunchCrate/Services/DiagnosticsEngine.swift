@@ -6,7 +6,9 @@ struct DiagnosticsEngine {
 
     /// Mode-bit check: launchd runs daemons as their own user, so the app user's access is irrelevant.
     static func hasAnyExecuteBit(atPath path: String) -> Bool {
-        guard let mode = (try? FileManager.default.attributesOfItem(atPath: path))?[.posixPermissions] as? Int else { return false }
+        // attributesOfItem does not follow symlinks, so resolve first to read the target's mode.
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        guard let mode = (try? FileManager.default.attributesOfItem(atPath: resolved))?[.posixPermissions] as? Int else { return false }
         return mode & 0o111 != 0
     }
 
