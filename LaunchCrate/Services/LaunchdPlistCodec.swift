@@ -3,8 +3,9 @@ import Foundation
 struct LaunchdPlistCodec {
     private static let guidedKeys: Set<String> = [
         "Label", "Program", "ProgramArguments", "RunAtLoad", "KeepAlive", "WorkingDirectory",
-        "EnvironmentVariables", "StandardOutPath", "StandardErrorPath", "StartInterval"
+        "EnvironmentVariables", "StandardOutPath", "StandardErrorPath", "StartInterval", "StartCalendarInterval"
     ]
+    private static let calendarKeys = ["Minute", "Hour", "Weekday", "Day", "Month"]
 
     func decode(_ data: Data) throws -> LaunchdPlistDocument {
         guard let source = try PropertyListSerialization.propertyList(from: data, format: nil) as? NSDictionary,
@@ -40,6 +41,7 @@ struct LaunchdPlistCodec {
             standardOutPath: guided("StandardOutPath", root["StandardOutPath"] as? String),
             standardErrorPath: guided("StandardErrorPath", root["StandardErrorPath"] as? String),
             startInterval: guided("StartInterval", Self.integer(root["StartInterval"])),
+            startCalendarInterval: guided("StartCalendarInterval", Self.calendarInterval(root["StartCalendarInterval"])),
             unmappedValues: unmapped
         )
     }
@@ -91,6 +93,7 @@ struct LaunchdPlistCodec {
         sync("StandardOutPath", document.standardOutPath, baseline.standardOutPath)
         sync("StandardErrorPath", document.standardErrorPath, baseline.standardErrorPath)
         sync("StartInterval", document.startInterval, baseline.startInterval)
+        sync("StartCalendarInterval", Self.plistValue(document.startCalendarInterval), Self.plistValue(baseline.startCalendarInterval))
 
         for key in root.allKeys.compactMap({ $0 as? String })
         where !Self.guidedKeys.contains(key) && document.unmappedValues[key] == nil {
@@ -106,12 +109,35 @@ struct LaunchdPlistCodec {
         if let standardOutPath = document.standardOutPath { root["StandardOutPath"] = standardOutPath }
         if let standardErrorPath = document.standardErrorPath { root["StandardErrorPath"] = standardErrorPath }
         if let startInterval = document.startInterval { root["StartInterval"] = startInterval }
+        if let calendar = Self.plistValue(document.startCalendarInterval) { root["StartCalendarInterval"] = calendar }
     }
 
     // `as? Bool` / `as? Int` bridge any NSNumber (so `<integer>1</integer>` reads as true); check the CF type.
     private static func bool(_ value: Any?) -> Bool? {
         guard let object = value as AnyObject?, CFGetTypeID(object) == CFBooleanGetTypeID() else { return nil }
         return (object as? NSNumber)?.boolValue
+    }
+
+    /// Guided only for a single dictionary of the five calendar keys with strict integer values;
+    /// arrays and any other form stay unmapped.
+    private static func calendarInterval(_ value: Any?) -> LaunchdCalendarInterval? {
+        guard let dictionary = value as? [String: Any],
+              dictionary.keys.allSatisfy(calendarKeys.contains) else { return nil }
+        var components: [String: Int] = [:]
+        for (key, raw) in dictionary {
+            guard let number = integer(raw) else { return nil }
+            components[key] = number
+        }
+        return LaunchdCalendarInterval(
+            minute: components["Minute"], hour: components["Hour"], weekday: components["Weekday"],
+            day: components["Day"], month: components["Month"]
+        )
+    }
+
+    private static func plistValue(_ interval: LaunchdCalendarInterval?) -> [String: Int]? {
+        guard let interval else { return nil }
+        let values = [interval.minute, interval.hour, interval.weekday, interval.day, interval.month]
+        return Dictionary(uniqueKeysWithValues: zip(calendarKeys, values).compactMap { key, value in value.map { (key, $0) } })
     }
 
     private static func integer(_ value: Any?) -> Int? {

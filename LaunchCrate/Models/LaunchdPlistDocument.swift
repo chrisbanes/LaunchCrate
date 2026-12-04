@@ -11,7 +11,17 @@ struct LaunchdPlistDocument: Equatable {
     var standardOutPath: String?
     var standardErrorPath: String?
     var startInterval: Int?
+    var startCalendarInterval: LaunchdCalendarInterval? = nil
     var unmappedValues: [String: AnyHashable]
     /// The parsed plist this document was decoded from; lets encode keep untouched keys exactly as read.
     var sourceProperties: NSDictionary?
+}
+
+/// One `StartCalendarInterval` dictionary entry; nil components mean "any" and are omitted on encode.
+struct LaunchdCalendarInterval: Equatable {
+    var minute: Int?
+    var hour: Int?
+    var weekday: Int?
+    var day: Int?
+    var month: Int?
 }
