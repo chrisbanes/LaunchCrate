@@ -30,6 +30,10 @@ final class ServiceInspectorViewModel {
         return "Control actions are unavailable for this scope until privileged support is implemented."
     }
 
+    var deleteConfirmationMessage: String {
+        "\(record.label) will be unloaded and \(record.plistPath) moved to the Trash."
+    }
+
     enum ActionError: LocalizedError {
         case controlUnavailable
 

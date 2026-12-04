@@ -4,9 +4,23 @@ import os
 protocol FileManaging {
     func contentsOfDirectory(atPath path: String) throws -> [String]
     func contents(atPath path: String) -> Data?
+    func fileExists(atPath path: String) -> Bool
+    func write(_ data: Data, toFile path: String) throws
+    /// Moves the item to the Trash and returns its URL there.
+    @discardableResult func trashItem(at url: URL) throws -> URL?
 }
 
-extension FileManager: FileManaging {}
+extension FileManager: FileManaging {
+    func write(_ data: Data, toFile path: String) throws {
+        try data.write(to: URL(filePath: path), options: .atomic)
+    }
+
+    @discardableResult func trashItem(at url: URL) throws -> URL? {
+        var resultingURL: NSURL?
+        try trashItem(at: url, resultingItemURL: &resultingURL)
+        return resultingURL as URL?
+    }
+}
 
 struct ServiceDiscovery {
     let fileManager: FileManaging

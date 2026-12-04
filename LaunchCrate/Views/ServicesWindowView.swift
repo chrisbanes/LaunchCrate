@@ -4,6 +4,7 @@ struct ServicesWindowView: View {
     @Bindable var model: AppModel
     @State private var preferencesModel: PreferencesViewModel?
     @State private var showingCreateSheet = false
+    @State private var editingRecord: LaunchServiceRecord?
 
     var body: some View {
         NavigationSplitView {
@@ -20,7 +21,8 @@ struct ServicesWindowView: View {
             }
         } detail: {
             if let inspectorModel = model.inspectorViewModel {
-                ServiceInspectorView(model: inspectorModel)
+                let record = inspectorModel.record
+                ServiceInspectorView(model: inspectorModel, onEdit: { editingRecord = record }, onDelete: { delete(record) })
             } else {
                 Text("Select a service")
             }
@@ -58,18 +60,49 @@ struct ServicesWindowView: View {
             }
         }
         .sheet(isPresented: $showingCreateSheet) {
-            CreateServiceView { document in
-                do {
-                    try model.repository.saveUserService(document: document)
-                } catch {
-                    model.errorMessage = error.localizedDescription
-                    return
-                }
-                showingCreateSheet = false
-                Task { await model.refreshReportingErrors() }
-            }
-            .frame(minWidth: 960, minHeight: 640)
+            CreateServiceView(onCreate: create, onCancel: { showingCreateSheet = false })
+                .frame(minWidth: 960, minHeight: 640)
+        }
+        .sheet(item: $editingRecord) { record in
+            EditServiceView(record: record, onSave: { save(record, $0) }, onCancel: { editingRecord = nil })
+                .frame(minWidth: 960, minHeight: 640)
         }
         .frame(minWidth: 1200, minHeight: 720)
+    }
+
+    private func create(_ document: LaunchdPlistDocument) {
+        Task {
+            do {
+                try await model.createService(document)
+                showingCreateSheet = false
+            } catch {
+                model.errorMessage = error.localizedDescription
+                // Keep the input unless the plist was written; then a retry would hit fileExists.
+                if error is PlistWrittenError { showingCreateSheet = false }
+            }
+        }
+    }
+
+    private func save(_ record: LaunchServiceRecord, _ document: LaunchdPlistDocument) {
+        Task {
+            do {
+                try await model.saveService(record, document: document)
+                editingRecord = nil
+            } catch {
+                model.errorMessage = error.localizedDescription
+                // Keep the edits unless they reached disk.
+                if error is PlistWrittenError { editingRecord = nil }
+            }
+        }
+    }
+
+    private func delete(_ record: LaunchServiceRecord) {
+        Task {
+            do {
+                try await model.deleteService(record)
+            } catch {
+                model.errorMessage = error.localizedDescription
+            }
+        }
     }
 }

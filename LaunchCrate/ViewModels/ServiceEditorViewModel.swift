@@ -56,6 +56,14 @@ final class ServiceEditorViewModel {
         existingRecord?.document.unmappedValues[key] != nil
     }
 
+    /// Rename means create a new service, then delete the old one, so an existing label is fixed.
+    var isLabelEditable: Bool { existingRecord == nil }
+
+    var saveNote: String? {
+        guard existingRecord != nil else { return nil }
+        return "If this service is loaded, Save reloads it so the change takes effect. An unloaded service is only written to disk."
+    }
+
     func addEnvironmentVariable() {
         environmentEntries.append(EnvironmentEntry(key: "", value: ""))
     }
@@ -67,6 +75,9 @@ final class ServiceEditorViewModel {
     var validationMessage: String? {
         guard !label.trimmed.isEmpty, !program.trimmed.isEmpty else {
             return "Label and executable path are required."
+        }
+        if isLabelEditable, !LaunchdRepository.isValidLabel(label) {
+            return ServiceLifecycleError.invalidLabel(label).errorDescription
         }
         if !isAdvanced("StartInterval"), !startInterval.trimmed.isEmpty, (Int(startInterval.trimmed) ?? 0) <= 0 {
             return "Start interval must be a whole number of seconds greater than 0."
@@ -133,7 +144,7 @@ final class ServiceEditorViewModel {
             workingDirectory: nil, environmentVariables: [:], standardOutPath: nil, standardErrorPath: nil,
             startInterval: nil, unmappedValues: [:]
         )
-        document.label = label
+        document.label = existingRecord?.document.label ?? label
         document.program = program
         document.programArguments = parseArguments(arguments)
         document.runAtLoad = runAtLoad

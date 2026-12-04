@@ -33,10 +33,136 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.selectedRecord?.id, secondRecord.id)
     }
 
-    func testSaveUserServiceRejectsPathTraversal() throws {
-        let repository = mockRepository()
-        let document = mockDocument(label: "../evil")
+    func testCreateRejectsPathTraversal() {
+        XCTAssertThrowsError(try mockRepository().createUserService(mockDocument(label: "../evil"))) {
+            XCTAssertEqual($0 as? ServiceLifecycleError, .invalidLabel("../evil"))
+        }
+    }
 
-        XCTAssertThrowsError(try repository.saveUserService(document: document))
+    // MARK: - Create, save and delete
+
+    private func lifecycleModel(_ labels: [String], loaded: Bool = false) -> (AppModel, MockDiscoveryFileManager, FixtureProcessRunner) {
+        let files = MockDiscoveryFileManager(services: mockServices(labels))
+        let runner = FixtureProcessRunner(printFixture: loaded ? ("launchctl-print-idle-exit0", 0) : ("launchctl-print-not-found", 113))
+        let repository = LaunchdRepository(
+            discovery: .mock(files),
+            launchctl: LaunchctlClient(processRunner: runner),
+            diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
+            privilegePolicy: PrivilegePolicy()
+        )
+        return (AppModel(repository: repository, preferencesStore: InMemoryPreferencesStore()), files, runner)
+    }
+
+    func testCreateSelectsNewService() async throws {
+        let (model, _, _) = lifecycleModel(["com.example.a"])
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[0])
+
+        try await model.createService(mockDocument(label: "com.example.new"))
+
+        XCTAssertTrue(model.listViewModel.records.contains { $0.id == "userAgent:com.example.new" })
+        XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.new")
+        XCTAssertEqual(model.inspectorViewModel?.record.id, "userAgent:com.example.new")
+    }
+
+    func testCreateFailureKeepsSelectionAndThrows() async throws {
+        let (model, _, _) = lifecycleModel(["com.example.a", "com.example.b"], loaded: true)
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[1])
+
+        do {
+            try await model.createService(mockDocument(label: "com.example.new"))
+            XCTFail("expected labelInUse")
+        } catch {
+            XCTAssertEqual(error as? ServiceLifecycleError, .labelInUse("com.example.new"))
+        }
+        XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.b")
+    }
+
+    func testSaveKeepsSelectionAndRefreshes() async throws {
+        let (model, _, _) = lifecycleModel(["com.example.a", "com.example.b"])
+        try await model.refresh()
+        let record = model.listViewModel.records[1]
+        model.selectRecord(record)
+        var document = record.document
+        document.programArguments = ["/bin/echo", "saved"]
+
+        try await model.saveService(record, document: document)
+
+        XCTAssertEqual(model.selectedRecord?.id, record.id)
+        XCTAssertEqual(model.selectedRecord?.document.programArguments, ["/bin/echo", "saved"])
+    }
+
+    func testDeleteRemovesServiceAndSelectsFirst() async throws {
+        let (model, _, _) = lifecycleModel(["com.example.a", "com.example.b"])
+        try await model.refresh()
+        let record = model.listViewModel.records[1]
+        model.selectRecord(record)
+
+        try await model.deleteService(record)
+
+        XCTAssertEqual(model.listViewModel.records.map(\.id), ["userAgent:com.example.a"])
+        XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.a")
+    }
+
+    func testSaveRefreshesEvenWhenReloadFails() async throws {
+        let (model, files, runner) = lifecycleModel(["com.example.a"], loaded: true)
+        runner.subcommandOutputs["bootstrap"] = ProcessOutput(status: 5, stdout: "", stderr: "Bootstrap failed: 5: Input/output error")
+        try await model.refresh()
+        let record = model.listViewModel.records[0]
+        var document = record.document
+        document.programArguments = ["/bin/echo", "saved"]
+
+        do {
+            try await model.saveService(record, document: document)
+            XCTFail("expected bootstrap failure")
+        } catch {
+            XCTAssertTrue((error as? PlistWrittenError)?.underlying is LaunchctlError)
+        }
+        XCTAssertEqual(model.selectedRecord?.document.programArguments, ["/bin/echo", "saved"])
+        XCTAssertEqual(try LaunchdPlistCodec().decode(XCTUnwrap(files.files[record.plistPath])).programArguments, ["/bin/echo", "saved"])
+    }
+
+    func testCreateSelectsNewServiceEvenWhenLoadFails() async throws {
+        let (model, files, runner) = lifecycleModel(["com.example.a", "com.example.b"])
+        runner.subcommandOutputs["bootstrap"] = ProcessOutput(status: 5, stdout: "", stderr: "Bootstrap failed: 5: Input/output error")
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[1])
+
+        do {
+            try await model.createService(mockDocument(label: "com.example.new"))
+            XCTFail("expected bootstrap failure")
+        } catch {
+            XCTAssertTrue((error as? PlistWrittenError)?.underlying is LaunchctlError)
+        }
+        XCTAssertEqual(files.writes.count, 1)
+        XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.new")
+    }
+
+    func testOperationErrorWinsOverRefreshError() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a"])
+        runner.printFixture = ("launchctl-print-not-found", 5) // refresh's status call fails
+        let local = sampleRecord(label: "com.example.local", scope: .localAgent)
+
+        do {
+            try await model.saveService(local, document: local.document)
+            XCTFail("expected notEditable")
+        } catch {
+            XCTAssertEqual(error as? ServiceLifecycleError, .notEditable)
+        }
+    }
+
+    func testRefreshFailureAfterSuccessfulCreateIsPlistWrittenError() async throws {
+        let (model, files, runner) = lifecycleModel(["com.example.a"])
+        try await model.refresh()
+        runner.subcommandOutputs["print-disabled"] = ProcessOutput(status: 5, stdout: "", stderr: "print-disabled failed")
+
+        do {
+            try await model.createService(mockDocument(label: "com.example.new"))
+            XCTFail("expected refresh failure")
+        } catch {
+            XCTAssertEqual(((error as? PlistWrittenError)?.underlying as? LaunchctlError)?.arguments.first, "print-disabled")
+        }
+        XCTAssertEqual(files.writes.count, 1)
     }
 }

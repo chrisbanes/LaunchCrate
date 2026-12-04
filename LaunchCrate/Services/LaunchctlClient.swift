@@ -89,7 +89,7 @@ struct LaunchctlClient {
         )
     }
 
-    private func isLoaded(_ service: LaunchService) throws -> Bool {
+    func isLoaded(_ service: LaunchService) throws -> Bool {
         try status(for: service, disabledLabels: []).isLoaded
     }
 
