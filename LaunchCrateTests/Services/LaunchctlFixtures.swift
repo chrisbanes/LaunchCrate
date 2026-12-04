@@ -38,6 +38,7 @@ final class FixtureProcessRunner: ProcessRunning {
                 ? ProcessOutput(status: 0, stdout: text, stderr: "")
                 : ProcessOutput(status: printFixture.status, stdout: "", stderr: text)
         case "print-disabled":
+            if let output = subcommandOutputs["print-disabled"] { return output }
             return ProcessOutput(status: 0, stdout: try launchctlFixture(printDisabledFixture), stderr: "")
         default:
             return arguments.first.flatMap { subcommandOutputs[$0] } ?? otherOutput

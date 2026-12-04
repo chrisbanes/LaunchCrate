@@ -73,7 +73,8 @@ final class AppModel {
     private func performThenRefresh(selecting id: String? = nil, _ operation: () throws -> Void) async throws {
         var failure: Error?
         do { try operation() } catch { failure = error }
-        do { try await refresh(selecting: id) } catch { throw failure ?? error }
+        // A refresh failure after a successful operation still means the change reached disk.
+        do { try await refresh(selecting: id) } catch { throw failure ?? PlistWrittenError(underlying: error) }
         if let failure { throw failure }
     }
 

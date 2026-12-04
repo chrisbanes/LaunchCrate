@@ -151,4 +151,18 @@ final class AppModelTests: XCTestCase {
             XCTAssertEqual(error as? ServiceLifecycleError, .notEditable)
         }
     }
+
+    func testRefreshFailureAfterSuccessfulCreateIsPlistWrittenError() async throws {
+        let (model, files, runner) = lifecycleModel(["com.example.a"])
+        try await model.refresh()
+        runner.subcommandOutputs["print-disabled"] = ProcessOutput(status: 5, stdout: "", stderr: "print-disabled failed")
+
+        do {
+            try await model.createService(mockDocument(label: "com.example.new"))
+            XCTFail("expected refresh failure")
+        } catch {
+            XCTAssertEqual(((error as? PlistWrittenError)?.underlying as? LaunchctlError)?.arguments.first, "print-disabled")
+        }
+        XCTAssertEqual(files.writes.count, 1)
+    }
 }

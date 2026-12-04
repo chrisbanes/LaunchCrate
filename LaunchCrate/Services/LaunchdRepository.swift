@@ -73,7 +73,8 @@ struct LaunchdRepository {
     }
 }
 
-/// The plist was written, then launchd failed. Any other error from save or create means nothing was written.
+/// The plist change reached disk, then a later step (launchd or a refresh) failed.
+/// Any other error from save or create means nothing was written.
 struct PlistWrittenError: LocalizedError {
     let underlying: Error
     var errorDescription: String? { underlying.localizedDescription }
