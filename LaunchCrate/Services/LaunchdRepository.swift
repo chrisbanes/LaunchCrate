@@ -32,16 +32,20 @@ struct LaunchdRepository {
     }
 
     /// Writes the service's own plist, then reloads it only if launchd currently has it loaded.
+    /// A launchd failure after the write throws `PlistWrittenError`.
     func saveUserService(_ service: LaunchService, document: LaunchdPlistDocument) throws {
         guard service.scope == .userAgent else { throw ServiceLifecycleError.notEditable }
         try discovery.fileManager.write(LaunchdPlistCodec().encode(document), toFile: service.plistPath)
-        if try launchctl.isLoaded(service) {
-            try launchctl.stop(service)
-            try launchctl.bootstrap(service)
+        try afterWrite {
+            if try launchctl.isLoaded(service) {
+                try launchctl.stop(service)
+                try launchctl.bootstrap(service)
+            }
         }
     }
 
     /// Validates, writes `<label>.plist` to the user LaunchAgents directory, then enables and loads it.
+    /// A launchd failure after the write throws `PlistWrittenError`.
     func createUserService(_ document: LaunchdPlistDocument) throws -> LaunchService {
         let label = document.label
         guard Self.isValidLabel(label) else { throw ServiceLifecycleError.invalidLabel(label) }
@@ -51,8 +55,12 @@ struct LaunchdRepository {
         let service = LaunchService(label: label, scope: .userAgent, plistPath: path, document: document)
         guard try !launchctl.isLoaded(service) else { throw ServiceLifecycleError.labelInUse(label) }
         try discovery.fileManager.write(LaunchdPlistCodec().encode(document), toFile: path)
-        try launchctl.enable(service)
+        try afterWrite { try launchctl.enable(service) }
         return service
+    }
+
+    private func afterWrite(_ reconcile: () throws -> Void) throws {
+        do { try reconcile() } catch { throw PlistWrittenError(underlying: error) }
     }
 
     /// Unloads the service if loaded, then moves its plist to the Trash. A failed bootout trashes nothing.
@@ -63,6 +71,12 @@ struct LaunchdRepository {
         }
         try discovery.fileManager.trashItem(at: URL(filePath: service.plistPath))
     }
+}
+
+/// The plist was written, then launchd failed. Any other error from save or create means nothing was written.
+struct PlistWrittenError: LocalizedError {
+    let underlying: Error
+    var errorDescription: String? { underlying.localizedDescription }
 }
 
 enum ServiceLifecycleError: LocalizedError, Equatable {

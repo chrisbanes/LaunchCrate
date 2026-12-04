@@ -6,6 +6,7 @@ final class MockDiscoveryFileManager: FileManaging {
     private(set) var files: [String: Data]
     private(set) var writes: [String] = []
     private(set) var trashed: [URL] = []
+    var writeError: Error?
 
     init(services: [LaunchService]) {
         files = Dictionary(uniqueKeysWithValues: services.map { ($0.plistPath, try! LaunchdPlistCodec().encode($0.document)) })
@@ -17,6 +18,7 @@ final class MockDiscoveryFileManager: FileManaging {
     func contents(atPath path: String) -> Data? { files[path] }
     func fileExists(atPath path: String) -> Bool { files[path] != nil }
     func write(_ data: Data, toFile path: String) throws {
+        if let writeError { throw writeError }
         files[path] = data
         writes.append(path)
     }
@@ -267,5 +269,46 @@ final class LaunchdRepositoryTests: XCTestCase {
         XCTAssertEqual(ServiceLifecycleError.fileExists("/x.plist").errorDescription, "A file already exists at /x.plist.")
         XCTAssertEqual(ServiceLifecycleError.labelInUse("a").errorDescription, "launchd already has a service labelled a.")
         XCTAssertEqual(ServiceLifecycleError.notEditable.errorDescription, "Only user LaunchAgents can be changed.")
+    }
+
+    // Callers keep the user's form open unless the error says the plist was written.
+
+    func testLaunchdFailureAfterWriteIsPlistWrittenError() {
+        let service = mockServices(["com.example.test"])[0]
+        let (repository, files, runner) = lifecycle([service], loaded: true)
+        runner.subcommandOutputs["bootstrap"] = ProcessOutput(status: 5, stdout: "", stderr: "Bootstrap failed")
+
+        XCTAssertThrowsError(try repository.saveUserService(service, document: service.document)) {
+            XCTAssertTrue(($0 as? PlistWrittenError)?.underlying is LaunchctlError)
+        }
+        XCTAssertThrowsError(try repository.createUserService(mockDocument(label: "com.example.new"))) {
+            XCTAssertEqual(($0 as? ServiceLifecycleError), .labelInUse("com.example.new"), "pre-write checks are not wrapped")
+        }
+        runner.printFixture = notLoaded
+        runner.subcommandOutputs["enable"] = ProcessOutput(status: 5, stdout: "", stderr: "Enable failed")
+        XCTAssertThrowsError(try repository.createUserService(mockDocument(label: "com.example.new"))) {
+            XCTAssertTrue(($0 as? PlistWrittenError)?.underlying is LaunchctlError)
+        }
+        XCTAssertEqual(files.writes.count, 2)
+    }
+
+    func testFailuresBeforeWriteAreNotPlistWrittenError() {
+        let service = mockServices(["com.example.test"])[0]
+        let (repository, files, runner) = lifecycle([service], loaded: false)
+        files.writeError = CocoaError(.fileWriteNoPermission)
+
+        XCTAssertThrowsError(try repository.saveUserService(service, document: service.document)) {
+            XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteNoPermission)
+        }
+        XCTAssertThrowsError(try repository.createUserService(mockDocument(label: "com.example.new"))) {
+            XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteNoPermission)
+        }
+
+        files.writeError = nil
+        runner.printFixture = ("launchctl-print-not-found", 5) // unexpected status from the pre-write check
+        XCTAssertThrowsError(try repository.createUserService(mockDocument(label: "com.example.new"))) {
+            XCTAssertTrue($0 is LaunchctlError)
+        }
+        XCTAssertEqual(files.writes, [])
     }
 }

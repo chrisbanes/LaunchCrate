@@ -77,9 +77,8 @@ struct ServicesWindowView: View {
                 showingCreateSheet = false
             } catch {
                 model.errorMessage = error.localizedDescription
-                // Lifecycle errors reject before writing, so keep the input; otherwise the plist may exist
-                // and a retry would hit fileExists.
-                if !(error is ServiceLifecycleError) { showingCreateSheet = false }
+                // Keep the input unless the plist was written; then a retry would hit fileExists.
+                if error is PlistWrittenError { showingCreateSheet = false }
             }
         }
     }
@@ -91,8 +90,8 @@ struct ServicesWindowView: View {
                 editingRecord = nil
             } catch {
                 model.errorMessage = error.localizedDescription
-                // Lifecycle errors reject before writing, so keep the edits; other errors usually come from launchd after the write.
-                if !(error is ServiceLifecycleError) { editingRecord = nil }
+                // Keep the edits unless they reached disk.
+                if error is PlistWrittenError { editingRecord = nil }
             }
         }
     }

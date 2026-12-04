@@ -117,7 +117,7 @@ final class AppModelTests: XCTestCase {
             try await model.saveService(record, document: document)
             XCTFail("expected bootstrap failure")
         } catch {
-            XCTAssertTrue(error is LaunchctlError)
+            XCTAssertTrue((error as? PlistWrittenError)?.underlying is LaunchctlError)
         }
         XCTAssertEqual(model.selectedRecord?.document.programArguments, ["/bin/echo", "saved"])
         XCTAssertEqual(try LaunchdPlistCodec().decode(XCTUnwrap(files.files[record.plistPath])).programArguments, ["/bin/echo", "saved"])
@@ -133,7 +133,7 @@ final class AppModelTests: XCTestCase {
             try await model.createService(mockDocument(label: "com.example.new"))
             XCTFail("expected bootstrap failure")
         } catch {
-            XCTAssertTrue(error is LaunchctlError)
+            XCTAssertTrue((error as? PlistWrittenError)?.underlying is LaunchctlError)
         }
         XCTAssertEqual(files.writes.count, 1)
         XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.new")
