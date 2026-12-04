@@ -25,8 +25,8 @@ struct LaunchctlClient {
         }
     }
 
-    func serviceTarget(for label: String, scope: ServiceScope) -> String {
-        "\(domainTarget(for: scope))/\(label)"
+    func serviceTarget(for service: LaunchService) -> String {
+        "\(domainTarget(for: service.scope))/\(service.label)"
     }
 
     /// Runs launchctl and throws `LaunchctlError` for any exit status not in `allowedExitCodes`.
@@ -51,7 +51,7 @@ struct LaunchctlClient {
 
     func status(for service: LaunchService, disabledLabels: Set<String>) throws -> ServiceRuntimeState {
         let output = try run(
-            ["print", serviceTarget(for: service.label, scope: service.scope)],
+            ["print", serviceTarget(for: service)],
             allowedExitCodes: [0, Self.notLoadedExitCode]
         )
         let isDisabled = disabledLabels.contains(service.label)
@@ -89,24 +89,42 @@ struct LaunchctlClient {
         )
     }
 
-    func enable(label: String, scope: ServiceScope) throws {
-        _ = try processRunner.run("/bin/launchctl", arguments: ["enable", serviceTarget(for: label, scope: scope)])
+    private func isLoaded(_ service: LaunchService) throws -> Bool {
+        try status(for: service, disabledLabels: []).isLoaded
     }
 
-    func disable(label: String, scope: ServiceScope) throws {
-        _ = try processRunner.run("/bin/launchctl", arguments: ["disable", serviceTarget(for: label, scope: scope)])
+    func bootstrap(_ service: LaunchService) throws {
+        _ = try run(["bootstrap", domainTarget(for: service.scope), service.plistPath])
     }
 
-    func start(label: String, scope: ServiceScope) throws {
-        _ = try processRunner.run("/bin/launchctl", arguments: ["kickstart", "-k", serviceTarget(for: label, scope: scope)])
+    /// Loads the service if launchd does not know it, then runs it without killing a running instance.
+    func start(_ service: LaunchService) throws {
+        if try !isLoaded(service) {
+            try bootstrap(service)
+        }
+        _ = try run(["kickstart", serviceTarget(for: service)])
     }
 
-    func stop(label: String, scope: ServiceScope) throws {
-        _ = try processRunner.run("/bin/launchctl", arguments: ["bootout", serviceTarget(for: label, scope: scope)])
+    func stop(_ service: LaunchService) throws {
+        _ = try run(["bootout", serviceTarget(for: service)])
     }
 
-    func restart(label: String, scope: ServiceScope) throws {
-        try stop(label: label, scope: scope)
-        try start(label: label, scope: scope)
+    // The load guards skip a step that is already satisfied: bootout of an unloaded label exits 113 and bootstrap of a loaded one fails.
+    func enable(_ service: LaunchService) throws {
+        _ = try run(["enable", serviceTarget(for: service)])
+        if try !isLoaded(service) {
+            try bootstrap(service)
+        }
+    }
+
+    func disable(_ service: LaunchService) throws {
+        _ = try run(["disable", serviceTarget(for: service)])
+        if try isLoaded(service) {
+            try stop(service)
+        }
+    }
+
+    func restart(_ service: LaunchService) throws {
+        _ = try run(["kickstart", "-k", serviceTarget(for: service)])
     }
 }

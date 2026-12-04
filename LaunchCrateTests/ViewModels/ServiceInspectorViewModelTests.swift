@@ -19,4 +19,17 @@ final class ServiceInspectorViewModelTests: XCTestCase {
         XCTAssertThrowsError(try model.perform(.enable))
         XCTAssertThrowsError(try model.perform(.disable))
     }
+
+    func testPerformRethrowsLaunchctlError() throws {
+        // Opaque stderr: the view model only passes the error through.
+        let stderr = try launchctlFixture("launchctl-kickstart-not-found")
+        let runner = FixtureProcessRunner()
+        runner.subcommandOutputs["bootout"] = ProcessOutput(status: 113, stdout: "", stderr: stderr)
+        let record = sampleRecord(label: "com.example.user")
+        let model = ServiceInspectorViewModel(record: record, launchctl: LaunchctlClient(processRunner: runner))
+
+        XCTAssertThrowsError(try model.perform(.stop)) { error in
+            XCTAssertEqual(error as? LaunchctlError, LaunchctlError(arguments: ["bootout", "gui/\(getuid())/com.example.user"], exitCode: 113, stderr: stderr))
+        }
+    }
 }

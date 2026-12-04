@@ -113,61 +113,91 @@ final class LaunchctlClientTests: XCTestCase {
         XCTAssertEqual(runner.calls, [["print", "system/com.example.daemon"], ["print-disabled", "system"]])
     }
 
-    func testEnableInvokesCorrectSubcommand() throws {
-        let runner = FixtureProcessRunner()
-        let client = LaunchctlClient(processRunner: runner)
+    private var target: String { userDomain(for: label) }
+    private var bootstrapCall: [String] { ["bootstrap", "gui/\(getuid())", "/tmp/\(label).plist"] }
 
-        try client.enable(label: "com.example.test", scope: .userAgent)
-
-        XCTAssertEqual(runner.calls, [["enable", userDomain(for: "com.example.test")]])
+    // Captured exit codes: not-found `print` 113, idle-exit0 `print` 0.
+    private func actionRunner(loaded: Bool) -> FixtureProcessRunner {
+        FixtureProcessRunner(printFixture: loaded ? ("launchctl-print-idle-exit0", 0) : ("launchctl-print-not-found", 113))
     }
 
-    func testDisableInvokesCorrectSubcommand() throws {
-        let runner = FixtureProcessRunner()
-        let client = LaunchctlClient(processRunner: runner)
+    func testStartWhenStoppedBootstrapsThenKickstarts() throws {
+        let runner = actionRunner(loaded: false)
 
-        try client.disable(label: "com.example.test", scope: .userAgent)
+        try LaunchctlClient(processRunner: runner).start(service())
 
-        XCTAssertEqual(runner.calls, [["disable", userDomain(for: "com.example.test")]])
+        XCTAssertEqual(runner.calls, [["print", target], bootstrapCall, ["kickstart", target]])
     }
 
-    func testStartInvokesKickstart() throws {
-        let runner = FixtureProcessRunner()
-        let client = LaunchctlClient(processRunner: runner)
+    func testStartWhenLoadedOnlyKickstarts() throws {
+        let runner = actionRunner(loaded: true)
 
-        try client.start(label: "com.example.test", scope: .userAgent)
+        try LaunchctlClient(processRunner: runner).start(service())
 
-        XCTAssertEqual(runner.calls, [["kickstart", "-k", userDomain(for: "com.example.test")]])
+        XCTAssertEqual(runner.calls, [["print", target], ["kickstart", target]])
     }
 
-    func testStopInvokesBootout() throws {
-        let runner = FixtureProcessRunner()
-        let client = LaunchctlClient(processRunner: runner)
+    func testStopBootsOut() throws {
+        let runner = actionRunner(loaded: true)
 
-        try client.stop(label: "com.example.test", scope: .userAgent)
+        try LaunchctlClient(processRunner: runner).stop(service())
 
-        XCTAssertEqual(runner.calls, [["bootout", userDomain(for: "com.example.test")]])
+        XCTAssertEqual(runner.calls, [["bootout", target]])
     }
 
-    func testRestartInvokesStopThenStart() throws {
-        let runner = FixtureProcessRunner()
-        let client = LaunchctlClient(processRunner: runner)
+    func testDisableWhenLoadedBootsOut() throws {
+        let runner = actionRunner(loaded: true)
 
-        try client.restart(label: "com.example.test", scope: .userAgent)
+        try LaunchctlClient(processRunner: runner).disable(service())
 
-        XCTAssertEqual(runner.calls, [
-            ["bootout", userDomain(for: "com.example.test")],
-            ["kickstart", "-k", userDomain(for: "com.example.test")],
-        ])
+        XCTAssertEqual(runner.calls, [["disable", target], ["print", target], ["bootout", target]])
     }
 
-    func testMutationMethodsUseSystemDomainForSystemDaemon() throws {
-        let runner = FixtureProcessRunner()
-        let client = LaunchctlClient(processRunner: runner)
+    func testDisableWhenStoppedSkipsBootout() throws {
+        let runner = actionRunner(loaded: false)
 
-        try client.enable(label: "com.example.daemon", scope: .systemDaemon)
+        try LaunchctlClient(processRunner: runner).disable(service())
 
-        XCTAssertEqual(runner.calls, [["enable", "system/com.example.daemon"]])
+        XCTAssertEqual(runner.calls, [["disable", target], ["print", target]])
+    }
+
+    func testEnableWhenStoppedBootstraps() throws {
+        let runner = actionRunner(loaded: false)
+
+        try LaunchctlClient(processRunner: runner).enable(service())
+
+        XCTAssertEqual(runner.calls, [["enable", target], ["print", target], bootstrapCall])
+    }
+
+    func testEnableWhenLoadedSkipsBootstrap() throws {
+        let runner = actionRunner(loaded: true)
+
+        try LaunchctlClient(processRunner: runner).enable(service())
+
+        XCTAssertEqual(runner.calls, [["enable", target], ["print", target]])
+    }
+
+    func testRestartKickstartsWithKill() throws {
+        let runner = actionRunner(loaded: true)
+
+        try LaunchctlClient(processRunner: runner).restart(service())
+
+        XCTAssertEqual(runner.calls, [["kickstart", "-k", target]])
+    }
+
+    // Captured `kickstart` of an unknown label: exit 113.
+    func testFailingKickstartThrowsLaunchctlErrorWithCommandCodeAndStderr() throws {
+        let stderr = try launchctlFixture("launchctl-kickstart-not-found")
+        let runner = actionRunner(loaded: true)
+        runner.subcommandOutputs["kickstart"] = ProcessOutput(status: 113, stdout: "", stderr: stderr)
+
+        XCTAssertThrowsError(try LaunchctlClient(processRunner: runner).start(service())) { error in
+            XCTAssertEqual(error as? LaunchctlError, LaunchctlError(arguments: ["kickstart", self.target], exitCode: 113, stderr: stderr))
+            let message = error.localizedDescription
+            XCTAssertTrue(message.contains("launchctl kickstart \(self.target)"), message)
+            XCTAssertTrue(message.contains("113"), message)
+            XCTAssertTrue(message.contains(stderr.trimmingCharacters(in: .whitespacesAndNewlines)), message)
+        }
     }
 
     func testPrivilegePolicyBlocksMutatingSystemScopes() {

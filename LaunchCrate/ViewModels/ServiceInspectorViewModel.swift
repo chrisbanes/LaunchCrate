@@ -45,15 +45,15 @@ final class ServiceInspectorViewModel {
         guard record.canControl else { throw ActionError.controlUnavailable }
         switch action {
         case .enable:
-            try launchctl?.enable(label: record.label, scope: record.scope)
+            try launchctl?.enable(record.service)
         case .disable:
-            try launchctl?.disable(label: record.label, scope: record.scope)
+            try launchctl?.disable(record.service)
         case .start:
-            try launchctl?.start(label: record.label, scope: record.scope)
+            try launchctl?.start(record.service)
         case .stop:
-            try launchctl?.stop(label: record.label, scope: record.scope)
+            try launchctl?.stop(record.service)
         case .restart:
-            try launchctl?.restart(label: record.label, scope: record.scope)
+            try launchctl?.restart(record.service)
         }
     }
 }
