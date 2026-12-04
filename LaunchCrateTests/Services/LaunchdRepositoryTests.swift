@@ -136,7 +136,7 @@ final class LaunchdRepositoryTests: XCTestCase {
         let repository = LaunchdRepository(
             discovery: .mock(files),
             launchctl: LaunchctlClient(processRunner: runner),
-            diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
+            diagnostics: DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }),
             privilegePolicy: PrivilegePolicy()
         )
         return (repository, files, runner)
