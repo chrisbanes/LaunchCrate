@@ -4,6 +4,12 @@ struct DiagnosticsEngine {
     var fileExists: (String) -> Bool
     var isExecutable: (String) -> Bool
 
+    /// Mode-bit check: launchd runs daemons as their own user, so the app user's access is irrelevant.
+    static func hasAnyExecuteBit(atPath path: String) -> Bool {
+        guard let mode = (try? FileManager.default.attributesOfItem(atPath: path))?[.posixPermissions] as? Int else { return false }
+        return mode & 0o111 != 0
+    }
+
     func makeDiagnostics(document: LaunchdPlistDocument, runtime: ServiceRuntimeState) -> ServiceDiagnostics {
         var report = diagnose(document: document, runtime: runtime)
         report.logFiles = [("Standard output", document.standardOutPath), ("Standard error", document.standardErrorPath)]

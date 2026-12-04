@@ -2,6 +2,17 @@ import XCTest
 @testable import LaunchCrate
 
 final class DiagnosticsEngineTests: XCTestCase {
+    func testHasAnyExecuteBitIgnoresWhoOwnsTheFile() throws {
+        let path = NSTemporaryDirectory() + UUID().uuidString
+        FileManager.default.createFile(atPath: path, contents: Data())
+        defer { try? FileManager.default.removeItem(atPath: path) }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o744], ofItemAtPath: path)
+        XCTAssertTrue(DiagnosticsEngine.hasAnyExecuteBit(atPath: path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+        XCTAssertFalse(DiagnosticsEngine.hasAnyExecuteBit(atPath: path))
+    }
+
     func testMissingExecutableProducesFriendlyCause() {
         let document = LaunchdPlistDocument(
             label: "com.example.failed",

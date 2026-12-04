@@ -32,7 +32,7 @@ final class AppModel {
         let launchctl = LaunchctlClient(processRunner: ProcessRunner())
         let diagnostics = DiagnosticsEngine(
             fileExists: { FileManager.default.fileExists(atPath: $0) },
-            isExecutable: { FileManager.default.isExecutableFile(atPath: $0) }
+            isExecutable: DiagnosticsEngine.hasAnyExecuteBit(atPath:)
         )
         let policy = PrivilegePolicy()
         let repository = LaunchdRepository(discovery: discovery, launchctl: launchctl, diagnostics: diagnostics, privilegePolicy: policy)
