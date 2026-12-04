@@ -239,6 +239,40 @@ final class ServiceEditorViewModelTests: XCTestCase {
         XCTAssertEqual(output["StandardOutPath"] as? String, "/tmp/out.log")
         XCTAssertEqual(output["WorkingDirectory"] as? String, "/tmp")
     }
+
+    // MARK: - Lifecycle (#8)
+
+    func testLabelIsReadOnlyForExistingService() {
+        let model = ServiceEditorViewModel(record: record { _ in }, privilegePolicy: PrivilegePolicy())
+
+        XCTAssertFalse(model.isLabelEditable)
+        model.label = "other"
+        XCTAssertEqual(model.builtDocument.label, "com.example.test")
+        XCTAssertTrue(ServiceEditorViewModel(record: nil, privilegePolicy: PrivilegePolicy()).isLabelEditable)
+    }
+
+    func testNewServiceRejectsInvalidLabel() {
+        let model = ServiceEditorViewModel(record: nil, privilegePolicy: PrivilegePolicy())
+        model.program = "/usr/bin/true"
+        for label in ["bad label", "a/b", "x$"] {
+            model.label = label
+            XCTAssertEqual(model.validationMessage, "Label \"\(label)\" may contain only letters, numbers, periods, underscores and hyphens.")
+            XCTAssertFalse(model.canSave)
+        }
+        model.label = "com.example.ok_1-2"
+        XCTAssertNil(model.validationMessage)
+
+        let existing = ServiceEditorViewModel(record: record { $0.label = "has space" }, privilegePolicy: PrivilegePolicy())
+        XCTAssertNil(existing.validationMessage, "an existing record's label is not re-validated")
+    }
+
+    func testSaveNoteOnlyForExistingService() {
+        XCTAssertEqual(
+            ServiceEditorViewModel(record: record { _ in }, privilegePolicy: PrivilegePolicy()).saveNote,
+            "If this service is loaded, Save reloads it so the change takes effect. An unloaded service is only written to disk."
+        )
+        XCTAssertNil(ServiceEditorViewModel(record: nil, privilegePolicy: PrivilegePolicy()).saveNote)
+    }
 }
 
 private final class RecordingWorkspace: WorkspaceOpening {
