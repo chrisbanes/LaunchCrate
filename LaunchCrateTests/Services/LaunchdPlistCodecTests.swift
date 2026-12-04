@@ -259,6 +259,96 @@ final class LaunchdPlistCodecTests: XCTestCase {
 
         XCTAssertThrowsError(try LaunchdPlistCodec().decode(Data(plist.utf8)))
     }
+
+    func testDecodeMapsScheduleFields() throws {
+        let document = try LaunchdPlistCodec().decode(try fixtureData(named: "schedule-fields-agent"))
+
+        XCTAssertEqual(document.workingDirectory, "/tmp/work")
+        XCTAssertEqual(document.environmentVariables, ["PATH": "/usr/bin", "MODE": "test"])
+        XCTAssertEqual(document.startInterval, 300)
+        XCTAssertEqual(document.startCalendarInterval, .init(minute: 15, hour: 3, weekday: nil, day: nil, month: nil))
+        XCTAssertNil(document.unmappedValues["StartCalendarInterval"])
+    }
+
+    func testScheduleFieldsRoundTripExactly() throws {
+        let codec = LaunchdPlistCodec()
+        for name in ["schedule-fields-agent", "calendar-array-agent"] {
+            let data = try fixtureData(named: name)
+            let original = try PropertyListSerialization.propertyList(from: data, format: nil)
+            let roundTripped = try PropertyListSerialization.propertyList(
+                from: try codec.encode(try codec.decode(data)), format: nil
+            )
+            XCTAssertEqual(propertyListDifferences(original, roundTripped), [], name)
+        }
+    }
+
+    func testEditedScheduleFieldsAreWritten() throws {
+        let codec = LaunchdPlistCodec()
+        var document = try codec.decode(try fixtureData(named: "schedule-fields-agent"))
+        document.workingDirectory = "/var/tmp"
+        document.environmentVariables = ["A": "1"]
+        document.startInterval = 60
+        document.startCalendarInterval = .init(minute: 0, hour: nil, weekday: 1, day: nil, month: nil)
+
+        var root = try parsedRoot(try codec.encode(document))
+
+        XCTAssertEqual(root["WorkingDirectory"] as? String, "/var/tmp")
+        XCTAssertEqual(root["EnvironmentVariables"] as? [String: String], ["A": "1"])
+        XCTAssertEqual(propertyListDifferences(60, root["StartInterval"] as Any), [])
+        XCTAssertEqual(propertyListDifferences(
+            ["Minute": 0, "Weekday": 1] as [String: Any], root["StartCalendarInterval"] as Any
+        ), [])
+
+        document.startCalendarInterval = nil
+        document.workingDirectory = nil
+        root = try parsedRoot(try codec.encode(document))
+
+        XCTAssertNil(root["StartCalendarInterval"])
+        XCTAssertNil(root["WorkingDirectory"])
+    }
+
+    func testCalendarArrayAndInvalidFormsAreUnmapped() throws {
+        let codec = LaunchdPlistCodec()
+        let array = try codec.decode(try fixtureData(named: "calendar-array-agent"))
+        XCTAssertNil(array.startCalendarInterval)
+        XCTAssertNotNil(array.unmappedValues["StartCalendarInterval"])
+
+        for calendar in [
+            "<key>Hour</key><real>3</real>",
+            "<key>Hour</key><integer>3</integer><key>Second</key><integer>1</integer>",
+            "<key>Hour</key><true/>"
+        ] {
+            let plist = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0"><dict>
+            <key>Label</key><string>com.example.calendar</string>
+            <key>StartCalendarInterval</key><dict>\(calendar)</dict>
+            </dict></plist>
+            """
+            let document = try codec.decode(Data(plist.utf8))
+            XCTAssertNil(document.startCalendarInterval, calendar)
+            XCTAssertNotNil(document.unmappedValues["StartCalendarInterval"], calendar)
+        }
+    }
+
+    func testNewDocumentWritesCalendarOnlyWhenSet() throws {
+        var document = LaunchdPlistDocument(
+            label: "com.example.new", program: nil, programArguments: [],
+            runAtLoad: false, keepAlive: false, workingDirectory: nil, environmentVariables: [:],
+            standardOutPath: nil, standardErrorPath: nil, startInterval: nil,
+            startCalendarInterval: .init(minute: 5, hour: nil, weekday: nil, day: nil, month: nil),
+            unmappedValues: [:]
+        )
+
+        XCTAssertEqual(propertyListDifferences(
+            ["Minute": 5] as [String: Any],
+            try parsedRoot(try LaunchdPlistCodec().encode(document))["StartCalendarInterval"] as Any
+        ), [])
+
+        document.startCalendarInterval = nil
+        XCTAssertNil(try parsedRoot(try LaunchdPlistCodec().encode(document))["StartCalendarInterval"])
+    }
 }
 
 final class ServiceScopeTests: XCTestCase {
