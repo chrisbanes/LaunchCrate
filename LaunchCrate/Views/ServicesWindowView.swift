@@ -77,8 +77,9 @@ struct ServicesWindowView: View {
                 showingCreateSheet = false
             } catch {
                 model.errorMessage = error.localizedDescription
-                // The file now exists (launchd failed after the write), so a retry would hit fileExists.
-                if model.selectedRecord?.id == "userAgent:\(document.label)" { showingCreateSheet = false }
+                // Lifecycle errors reject before writing, so keep the input; otherwise the plist may exist
+                // and a retry would hit fileExists.
+                if !(error is ServiceLifecycleError) { showingCreateSheet = false }
             }
         }
     }
@@ -90,7 +91,7 @@ struct ServicesWindowView: View {
                 editingRecord = nil
             } catch {
                 model.errorMessage = error.localizedDescription
-                // A lifecycle error wrote nothing, so keep the edits; otherwise the file was written.
+                // Lifecycle errors reject before writing, so keep the edits; other errors usually come from launchd after the write.
                 if !(error is ServiceLifecycleError) { editingRecord = nil }
             }
         }

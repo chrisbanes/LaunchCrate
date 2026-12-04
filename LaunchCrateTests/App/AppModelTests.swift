@@ -122,4 +122,33 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.selectedRecord?.document.programArguments, ["/bin/echo", "saved"])
         XCTAssertEqual(try LaunchdPlistCodec().decode(XCTUnwrap(files.files[record.plistPath])).programArguments, ["/bin/echo", "saved"])
     }
+
+    func testCreateSelectsNewServiceEvenWhenLoadFails() async throws {
+        let (model, files, runner) = lifecycleModel(["com.example.a", "com.example.b"])
+        runner.subcommandOutputs["bootstrap"] = ProcessOutput(status: 5, stdout: "", stderr: "Bootstrap failed: 5: Input/output error")
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[1])
+
+        do {
+            try await model.createService(mockDocument(label: "com.example.new"))
+            XCTFail("expected bootstrap failure")
+        } catch {
+            XCTAssertTrue(error is LaunchctlError)
+        }
+        XCTAssertEqual(files.writes.count, 1)
+        XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.new")
+    }
+
+    func testOperationErrorWinsOverRefreshError() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a"])
+        runner.printFixture = ("launchctl-print-not-found", 5) // refresh's status call fails
+        let local = sampleRecord(label: "com.example.local", scope: .localAgent)
+
+        do {
+            try await model.saveService(local, document: local.document)
+            XCTFail("expected notEditable")
+        } catch {
+            XCTAssertEqual(error as? ServiceLifecycleError, .notEditable)
+        }
+    }
 }

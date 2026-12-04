@@ -37,13 +37,12 @@ final class AppModel {
         return AppModel(repository: repository, preferencesStore: store)
     }
 
-    /// Reloads all records and selects `id`, else the previous selection, else the first record.
+    /// Reloads all records and selects `id` when present, else the previous selection, else the first record.
     func refresh(selecting id: String? = nil) async throws {
-        let selection = id ?? selectedRecord?.id
+        let previous = selectedRecord?.id
         let records = try await repository.refreshServices()
         listViewModel.records = records
-        selectedRecord = records.first(where: { $0.id == selection }) ?? records.first
-        inspectorViewModel = selectedRecord.map { ServiceInspectorViewModel(record: $0, launchctl: repository.launchctl) }
+        selectRecord(records.first { $0.id == id } ?? records.first { $0.id == previous } ?? records.first)
         errorMessage = nil
     }
 
@@ -55,25 +54,26 @@ final class AppModel {
         }
     }
 
+    /// Selects the new service, also when launchd failed after the plist was written.
     func createService(_ document: LaunchdPlistDocument) async throws {
-        try await performThenRefresh { try repository.createUserService(document).id }
+        let id = LaunchService(label: document.label, scope: .userAgent, plistPath: "", document: document).id
+        try await performThenRefresh(selecting: id) { _ = try repository.createUserService(document) }
     }
 
     func saveService(_ record: LaunchServiceRecord, document: LaunchdPlistDocument) async throws {
-        try await performThenRefresh { try repository.saveUserService(record.service, document: document); return nil }
+        try await performThenRefresh { try repository.saveUserService(record.service, document: document) }
     }
 
     func deleteService(_ record: LaunchServiceRecord) async throws {
-        try await performThenRefresh { try repository.deleteUserService(record.service); return nil }
+        try await performThenRefresh { try repository.deleteUserService(record.service) }
     }
 
-    /// Refreshes even after a partial failure, so the list matches disk and launchd, then rethrows.
-    /// `operation` returns the id to select, or nil to keep the current selection.
-    private func performThenRefresh(_ operation: () throws -> String?) async throws {
-        var selection: String?
+    /// Refreshes even after a partial failure, so the list matches disk and launchd, then rethrows
+    /// the operation's error in preference to a refresh error.
+    private func performThenRefresh(selecting id: String? = nil, _ operation: () throws -> Void) async throws {
         var failure: Error?
-        do { selection = try operation() } catch { failure = error }
-        try await refresh(selecting: selection)
+        do { try operation() } catch { failure = error }
+        do { try await refresh(selecting: id) } catch { throw failure ?? error }
         if let failure { throw failure }
     }
 
