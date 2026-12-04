@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 @Observable
@@ -17,21 +17,40 @@ final class ServiceInspectorViewModel {
     }
 
     private let launchctl: LaunchctlClient?
+    private let workspace: WorkspaceOpening
     var record: LaunchServiceRecord
     var selectedTab: Tab = .overview
+    private(set) var fileActionError: String?
 
-    init(record: LaunchServiceRecord, launchctl: LaunchctlClient? = nil) {
+    init(record: LaunchServiceRecord, launchctl: LaunchctlClient? = nil, workspace: WorkspaceOpening = NSWorkspace.shared) {
         self.record = record
         self.launchctl = launchctl
+        self.workspace = workspace
+    }
+
+    func openLog(_ file: LogFile) {
+        fileActionError = workspace.open(URL(filePath: file.path)) ? nil : "Couldn't open \(file.path)."
+    }
+
+    func revealInFinder() {
+        fileActionError = nil
+        workspace.activateFileViewerSelecting([URL(filePath: record.plistPath)])
     }
 
     var warningBanner: String? {
+        if record.lintError != nil { return "This plist can't be parsed, so it can't be controlled or edited." }
         guard !record.canControl else { return nil }
         return "Control actions are unavailable for this scope until privileged support is implemented."
     }
 
+    /// Malformed user agents can't be edited but can still be trashed.
+    var canDelete: Bool {
+        record.canEdit || (record.lintError != nil && record.scope == .userAgent)
+    }
+
     var deleteConfirmationMessage: String {
-        "\(record.label) will be unloaded and \(record.plistPath) moved to the Trash."
+        if record.lintError != nil { return "\(record.plistPath) will be moved to the Trash." }
+        return "\(record.label) will be unloaded and \(record.plistPath) moved to the Trash."
     }
 
     enum ActionError: LocalizedError {

@@ -39,4 +39,56 @@ final class ServiceInspectorViewModelTests: XCTestCase {
             "com.example.test will be unloaded and /tmp/com.example.test.plist moved to the Trash."
         )
     }
+
+    func testMalformedRecordShowsUnparseableBanner() {
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "bad.plist", canEdit: false, canControl: false, lintError: "x"))
+
+        XCTAssertEqual(model.warningBanner, "This plist can't be parsed, so it can't be controlled or edited.")
+    }
+
+    func testOpenLogOpensConfiguredFile() {
+        let workspace = RecordingWorkspace()
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "com.example.user"), workspace: workspace)
+
+        model.openLog(LogFile(title: "Standard output", path: "/tmp/out.log", exists: true))
+
+        XCTAssertEqual(workspace.opened, [URL(filePath: "/tmp/out.log")])
+        XCTAssertNil(model.fileActionError)
+    }
+
+    func testOpenLogReportsFailure() {
+        let workspace = RecordingWorkspace()
+        workspace.openResult = false
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "com.example.user"), workspace: workspace)
+        let log = LogFile(title: "Standard output", path: "/tmp/out.log", exists: true)
+
+        model.openLog(log)
+        XCTAssertEqual(model.fileActionError, "Couldn't open /tmp/out.log.")
+
+        workspace.openResult = true
+        model.openLog(log)
+        XCTAssertNil(model.fileActionError)
+    }
+
+    func testRevealInFinderSelectsPlist() {
+        let workspace = RecordingWorkspace()
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "bad", canEdit: false, canControl: false, lintError: "x"), workspace: workspace)
+
+        model.revealInFinder()
+
+        XCTAssertEqual(workspace.revealed, [[URL(filePath: "/tmp/bad.plist")]])
+    }
+
+    func testCanDeleteMalformedUserAgentOnly() {
+        XCTAssertTrue(ServiceInspectorViewModel(record: sampleRecord(label: "bad", canEdit: false, canControl: false, lintError: "x")).canDelete)
+        XCTAssertFalse(ServiceInspectorViewModel(record: sampleRecord(label: "bad", scope: .localAgent, canEdit: false, canControl: false, lintError: "x")).canDelete)
+        XCTAssertTrue(ServiceInspectorViewModel(record: sampleRecord(label: "com.example.test")).canDelete)
+        XCTAssertFalse(ServiceInspectorViewModel(record: sampleRecord(label: "com.example.daemon", scope: .systemDaemon, canEdit: false, canControl: false)).canDelete)
+    }
+
+    func testMalformedDeleteConfirmationNamesOnlyThePath() {
+        let model = ServiceInspectorViewModel(record: sampleRecord(label: "bad", canEdit: false, canControl: false, lintError: "x"))
+
+        XCTAssertEqual(model.deleteConfirmationMessage, "/tmp/bad.plist will be moved to the Trash.")
+    }
 }

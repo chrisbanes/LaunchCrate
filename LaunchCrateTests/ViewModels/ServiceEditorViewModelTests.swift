@@ -275,7 +275,7 @@ final class ServiceEditorViewModelTests: XCTestCase {
     }
 }
 
-private final class RecordingWorkspace: WorkspaceOpening {
+final class RecordingWorkspace: WorkspaceOpening {
     var revealed: [[URL]] = []
     var opened: [URL] = []
     var openResult = true

@@ -11,6 +11,9 @@ struct LaunchdRepository {
         // One print-disabled call per launchd domain that has services.
         var disabledByDomain: [String: Set<String>] = [:]
         return try services.map { service in
+            if let lintError = service.lintError {
+                return service.with(runtime: ServiceRuntimeState(status: .stopped), diagnostics: diagnostics.makeMalformedDiagnostics(lintError: lintError), canEdit: false, canControl: false)
+            }
             let domain = launchctl.domainTarget(for: service.scope)
             if disabledByDomain[domain] == nil {
                 disabledByDomain[domain] = try launchctl.disabledLabels(scope: service.scope)
@@ -50,7 +53,7 @@ struct LaunchdRepository {
         let label = document.label
         guard Self.isValidLabel(label) else { throw ServiceLifecycleError.invalidLabel(label) }
         // Same path construction as discovery, so the created id round-trips through refresh.
-        let path = URL(filePath: ServiceScope.userAgent.plistDirectory.path()).appending(path: "\(label).plist").path()
+        let path = URL(filePath: ServiceScope.userAgent.plistDirectory.path(percentEncoded: false)).appending(path: "\(label).plist").path(percentEncoded: false)
         guard !discovery.fileManager.fileExists(atPath: path) else { throw ServiceLifecycleError.fileExists(path) }
         let service = LaunchService(label: label, scope: .userAgent, plistPath: path, document: document)
         guard try !launchctl.isLoaded(service) else { throw ServiceLifecycleError.labelInUse(label) }
@@ -64,9 +67,10 @@ struct LaunchdRepository {
     }
 
     /// Unloads the service if loaded, then moves its plist to the Trash. A failed bootout trashes nothing.
+    /// A malformed plist is never passed to launchctl; it is only trashed.
     func deleteUserService(_ service: LaunchService) throws {
         guard service.scope == .userAgent else { throw ServiceLifecycleError.notEditable }
-        if try launchctl.isLoaded(service) {
+        if service.lintError == nil, try launchctl.isLoaded(service) {
             try launchctl.stop(service)
         }
         try discovery.fileManager.trashItem(at: URL(filePath: service.plistPath))

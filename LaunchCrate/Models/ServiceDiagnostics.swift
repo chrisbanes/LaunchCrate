@@ -5,6 +5,13 @@ struct ServiceDiagnostics: Equatable {
     var likelyCause: String
     var warnings: [String]
     var rawDetails: String
+    var logFiles: [LogFile] = []
+}
+
+struct LogFile: Equatable {
+    let title: String
+    let path: String
+    let exists: Bool
 }
 
 extension LaunchService {
@@ -25,4 +32,5 @@ struct LaunchServiceRecord: Identifiable, Equatable {
     var scope: ServiceScope { service.scope }
     var plistPath: String { service.plistPath }
     var document: LaunchdPlistDocument { service.document }
+    var lintError: String? { service.lintError }
 }

@@ -11,7 +11,7 @@ final class LaunchdLifecycleLiveTests: XCTestCase {
     private lazy var repository = LaunchdRepository(
         discovery: ServiceDiscovery(fileManager: files, codec: LaunchdPlistCodec()),
         launchctl: client,
-        diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
+        diagnostics: DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }),
         privilegePolicy: PrivilegePolicy()
     )
 

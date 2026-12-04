@@ -16,6 +16,12 @@ struct ServiceInspectorView: View {
             if let actionError {
                 Text(actionError).foregroundStyle(.red)
             }
+            if let fileActionError = model.fileActionError {
+                Text(fileActionError).foregroundStyle(.red)
+            }
+            if model.record.lintError != nil {
+                Button("Reveal in Finder") { model.revealInFinder() }
+            }
             HStack {
                 Button("Enable") { perform(.enable) }
                 Button("Disable") { perform(.disable) }
@@ -26,7 +32,7 @@ struct ServiceInspectorView: View {
                 Button("Edit…", action: onEdit)
                     .disabled(!model.record.canEdit)
                 Button("Delete…", role: .destructive) { confirmingDelete = true }
-                    .disabled(!model.record.canEdit)
+                    .disabled(!model.canDelete)
             }
             .confirmationDialog("Delete \(model.record.label)?", isPresented: $confirmingDelete) {
                 Button("Move to Trash", role: .destructive, action: onDelete)
@@ -41,10 +47,10 @@ struct ServiceInspectorView: View {
             .pickerStyle(.segmented)
 
             if model.selectedTab == .diagnostics {
-                DiagnosticsPanelView(record: model.record)
+                DiagnosticsPanelView(record: model.record) { model.openLog($0) }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    ServiceStateLabel(runtime: model.record.runtime)
+                    ServiceStateLabel(record: model.record)
                     Text(model.record.diagnostics.summary)
                     Text(model.record.plistPath).font(.system(.body, design: .monospaced))
                 }

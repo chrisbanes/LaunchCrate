@@ -6,7 +6,7 @@ final class AppModelTests: XCTestCase {
         LaunchdRepository(
             discovery: .mock(services: services),
             launchctl: LaunchctlClient(processRunner: FixtureProcessRunner()),
-            diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
+            diagnostics: DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }),
             privilegePolicy: PrivilegePolicy()
         )
     }
@@ -47,7 +47,7 @@ final class AppModelTests: XCTestCase {
         let repository = LaunchdRepository(
             discovery: .mock(files),
             launchctl: LaunchctlClient(processRunner: runner),
-            diagnostics: DiagnosticsEngine(fileExists: { _ in true }),
+            diagnostics: DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }),
             privilegePolicy: PrivilegePolicy()
         )
         return (AppModel(repository: repository, preferencesStore: InMemoryPreferencesStore()), files, runner)
