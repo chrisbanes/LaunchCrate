@@ -42,4 +42,12 @@ final class ActionFailureTests: XCTestCase {
         XCTAssertEqual(failure.summary, "Couldn't start: Control actions are unavailable for this scope.")
         XCTAssertNil(failure.details)
     }
+
+    func testPlistWrittenErrorUnwrapsLaunchctlDetails() {
+        let error = LaunchctlError(arguments: ["bootstrap", "gui/1", "/tmp/x.plist"], exitCode: 5, stderr: "Bootstrap failed: 5")
+        let failure = ActionFailure(verb: "save", error: PlistWrittenError(underlying: error))
+
+        XCTAssertEqual(failure.summary, "Couldn't save: launchd reported an input/output error")
+        XCTAssertEqual(failure.details, error)
+    }
 }

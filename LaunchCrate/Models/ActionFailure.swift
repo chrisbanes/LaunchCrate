@@ -6,7 +6,8 @@ struct ActionFailure: Equatable {
     let details: LaunchctlError?
 
     init(verb: String, error: Error) {
-        details = error as? LaunchctlError
+        // Lifecycle failures after the plist was written wrap the launchctl error.
+        details = (error as? LaunchctlError) ?? ((error as? PlistWrittenError)?.underlying as? LaunchctlError)
         summary = "Couldn't \(verb): \(details.map(Self.reason) ?? error.localizedDescription)"
     }
 

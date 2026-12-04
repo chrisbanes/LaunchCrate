@@ -165,4 +165,113 @@ final class AppModelTests: XCTestCase {
         }
         XCTAssertEqual(files.writes.count, 1)
     }
+
+    // MARK: - Refresh after actions and the inspector banner
+
+    private let restartFailure = LaunchctlError(arguments: ["kickstart", "-k", "gui/1/x"], exitCode: 113, stderr: "")
+
+    func testRefreshKeepsInspectorAndBannerForSameSelection() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a", "com.example.b"], loaded: true)
+        runner.printFixture = ("launchctl-print-running", 0)
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[1])
+        let inspector = try XCTUnwrap(model.inspectorViewModel)
+        inspector.reportFailure(restartFailure, verb: "restart")
+        runner.printFixture = ("launchctl-print-failed-exit78", 0)
+
+        try await model.refresh()
+
+        XCTAssertTrue(model.inspectorViewModel === inspector)
+        XCTAssertEqual(inspector.actionFailure?.summary, "Couldn't restart: service not found in your session")
+        XCTAssertEqual(inspector.record.id, "userAgent:com.example.b")
+        XCTAssertEqual(inspector.record.runtime.status, .failed)
+        XCTAssertEqual(model.selectedRecord?.runtime.status, .failed)
+
+        model.selectRecord(model.listViewModel.records[0])
+
+        XCTAssertFalse(model.inspectorViewModel === inspector)
+        XCTAssertNil(model.inspectorViewModel?.actionFailure)
+    }
+
+    func testPerformRefreshesListAndInspector() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a", "com.example.b"], loaded: true)
+        runner.printFixture = ("launchctl-print-running", 0)
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[1])
+        runner.printFixture = ("launchctl-print-failed-exit78", 0)
+        let callsBefore = runner.calls.count
+
+        await model.perform(.restart)
+
+        let calls = Array(runner.calls[callsBefore...])
+        XCTAssertEqual(calls.first, ["kickstart", "-k", "gui/\(getuid())/com.example.b"])
+        XCTAssertTrue(calls.dropFirst().contains { $0.first == "print" })
+        XCTAssertEqual(model.selectedRecord?.runtime.status, .failed)
+        XCTAssertEqual(model.listViewModel.records.first { $0.id == "userAgent:com.example.b" }?.runtime.status, .failed)
+        XCTAssertEqual(model.inspectorViewModel?.record.runtime.status, .failed)
+        XCTAssertNil(model.inspectorViewModel?.actionFailure)
+    }
+
+    func testPerformFailureShowsBannerAndStillRefreshes() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a", "com.example.b"], loaded: true)
+        runner.subcommandOutputs["kickstart"] = ProcessOutput(status: 113, stdout: "", stderr: try launchctlFixture("launchctl-kickstart-not-found"))
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[1])
+        let callsBefore = runner.calls.count
+
+        await model.perform(.restart)
+
+        let calls = Array(runner.calls[callsBefore...])
+        XCTAssertEqual(calls.first?.first, "kickstart")
+        XCTAssertTrue(calls.dropFirst().contains { $0.first == "print" })
+        XCTAssertEqual(model.inspectorViewModel?.actionFailure?.summary, "Couldn't restart: service not found in your session")
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.b")
+    }
+
+    func testSaveFailureReportsOnInspector() async throws {
+        let (model, _, runner) = lifecycleModel(["com.example.a"], loaded: true)
+        runner.subcommandOutputs["bootstrap"] = ProcessOutput(status: 5, stdout: "", stderr: "Bootstrap failed: 5: Input/output error")
+        try await model.refresh()
+        let record = model.listViewModel.records[0]
+        model.selectRecord(record)
+
+        do {
+            try await model.saveService(record, document: record.document)
+            XCTFail("expected bootstrap failure")
+        } catch {}
+
+        let failure = try XCTUnwrap(model.inspectorViewModel?.actionFailure)
+        XCTAssertEqual(failure.summary, "Couldn't save: launchd reported an input/output error")
+        XCTAssertEqual(failure.details?.arguments.first, "bootstrap")
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testSuccessfulSaveClearsBanner() async throws {
+        let (model, _, _) = lifecycleModel(["com.example.a"])
+        try await model.refresh()
+        let record = model.listViewModel.records[0]
+        model.selectRecord(record)
+        model.inspectorViewModel?.reportFailure(restartFailure, verb: "restart")
+
+        try await model.saveService(record, document: record.document)
+
+        XCTAssertNotNil(model.inspectorViewModel)
+        XCTAssertNil(model.inspectorViewModel?.actionFailure)
+    }
+
+    func testCreateValidationFailureUsesWindowBanner() async throws {
+        let (model, _, _) = lifecycleModel(["com.example.a"])
+        try await model.refresh()
+        model.selectRecord(model.listViewModel.records[0])
+
+        do {
+            try await model.createService(mockDocument(label: "bad label"))
+            XCTFail("expected invalidLabel")
+        } catch {}
+
+        XCTAssertTrue(model.errorMessage?.hasPrefix("Couldn't create: Label") == true, model.errorMessage ?? "nil")
+        XCTAssertEqual(model.selectedRecord?.id, "userAgent:com.example.a")
+        XCTAssertNil(model.inspectorViewModel?.actionFailure)
+    }
 }

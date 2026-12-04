@@ -45,7 +45,14 @@ final class AppModel {
         let previous = selectedRecord?.id
         let records = try await repository.refreshServices()
         listViewModel.records = records
-        selectRecord(records.first { $0.id == id } ?? records.first { $0.id == previous } ?? records.first)
+        let record = records.first { $0.id == id } ?? records.first { $0.id == previous } ?? records.first
+        if let record, let inspector = inspectorViewModel, inspector.record.id == record.id {
+            // Same service: update in place so the action banner, tab and other inspector state survive.
+            selectedRecord = record
+            inspector.record = record
+        } else {
+            selectRecord(record)
+        }
         errorMessage = nil
     }
 
@@ -57,28 +64,48 @@ final class AppModel {
         }
     }
 
+    /// Runs a control action on the selected service, then refreshes whether or not it failed.
+    func perform(_ action: ServiceInspectorViewModel.Action) async {
+        inspectorViewModel?.run(action)
+        await refreshReportingErrors()
+    }
+
+    /// Shows a failure on the inspector of `recordID`, or on the window banner when that service isn't selected.
+    func reportFailure(_ error: Error, verb: String, recordID: String?) {
+        if let inspector = inspectorViewModel, inspector.record.id == recordID {
+            inspector.reportFailure(error, verb: verb)
+        } else {
+            errorMessage = ActionFailure(verb: verb, error: error).summary
+        }
+    }
+
     /// Selects the new service, also when launchd failed after the plist was written.
     func createService(_ document: LaunchdPlistDocument) async throws {
         let id = LaunchService(label: document.label, scope: .userAgent, plistPath: "", document: document).id
-        try await performThenRefresh(selecting: id) { _ = try repository.createUserService(document) }
+        try await performThenRefresh(verb: "create", recordID: id, selecting: id) { _ = try repository.createUserService(document) }
     }
 
     func saveService(_ record: LaunchServiceRecord, document: LaunchdPlistDocument) async throws {
-        try await performThenRefresh { try repository.saveUserService(record.service, document: document) }
+        try await performThenRefresh(verb: "save", recordID: record.id) { try repository.saveUserService(record.service, document: document) }
     }
 
     func deleteService(_ record: LaunchServiceRecord) async throws {
-        try await performThenRefresh { try repository.deleteUserService(record.service) }
+        try await performThenRefresh(verb: "delete", recordID: record.id) { try repository.deleteUserService(record.service) }
     }
 
     /// Refreshes even after a partial failure, so the list matches disk and launchd, then rethrows
-    /// the operation's error in preference to a refresh error.
-    private func performThenRefresh(selecting id: String? = nil, _ operation: () throws -> Void) async throws {
+    /// the operation's error in preference to a refresh error. The failure is also reported on
+    /// `recordID`'s inspector (or the window banner); success clears the inspector banner.
+    private func performThenRefresh(verb: String, recordID: String, selecting id: String? = nil, _ operation: () throws -> Void) async throws {
         var failure: Error?
         do { try operation() } catch { failure = error }
         // A refresh failure after a successful operation still means the change reached disk.
-        do { try await refresh(selecting: id) } catch { throw failure ?? PlistWrittenError(underlying: error) }
-        if let failure { throw failure }
+        do { try await refresh(selecting: id) } catch { failure = failure ?? PlistWrittenError(underlying: error) }
+        if let failure {
+            reportFailure(failure, verb: verb, recordID: recordID)
+            throw failure
+        }
+        inspectorViewModel?.clearActionFailure()
     }
 
     func selectRecord(_ record: LaunchServiceRecord?) {
