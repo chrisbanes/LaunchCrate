@@ -5,6 +5,13 @@ struct ServiceDiagnostics: Equatable {
     var likelyCause: String
     var warnings: [String]
     var rawDetails: String
+    var logFiles: [LogFile] = []
+}
+
+struct LogFile: Equatable {
+    let title: String
+    let path: String
+    let exists: Bool
 }
 
 extension LaunchService {

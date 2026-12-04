@@ -5,6 +5,13 @@ struct DiagnosticsEngine {
     var isExecutable: (String) -> Bool
 
     func makeDiagnostics(document: LaunchdPlistDocument, runtime: ServiceRuntimeState) -> ServiceDiagnostics {
+        var report = diagnose(document: document, runtime: runtime)
+        report.logFiles = [("Standard output", document.standardOutPath), ("Standard error", document.standardErrorPath)]
+            .compactMap { title, path in path.map { LogFile(title: title, path: $0, exists: fileExists($0)) } }
+        return report
+    }
+
+    private func diagnose(document: LaunchdPlistDocument, runtime: ServiceRuntimeState) -> ServiceDiagnostics {
         let candidatePath = document.program ?? document.programArguments.first
         if let candidatePath, !candidatePath.isEmpty, !fileExists(candidatePath) {
             return ServiceDiagnostics(

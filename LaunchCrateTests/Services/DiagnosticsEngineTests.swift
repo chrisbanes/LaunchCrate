@@ -87,6 +87,31 @@ final class DiagnosticsEngineTests: XCTestCase {
         XCTAssertEqual(report.likelyCause, "The configured executable path does not exist.")
     }
 
+    func testLogFilesReportConfiguredPathsAndExistence() {
+        let doc = document(program: "/usr/bin/true", standardOutPath: "/tmp/out.log", standardErrorPath: "/tmp/err.log")
+        let expected = [
+            LogFile(title: "Standard output", path: "/tmp/out.log", exists: true),
+            LogFile(title: "Standard error", path: "/tmp/err.log", exists: false),
+        ]
+
+        let running = DiagnosticsEngine(fileExists: { $0 == "/tmp/out.log" || $0 == "/usr/bin/true" }, isExecutable: { _ in true })
+            .makeDiagnostics(document: doc, runtime: .init(status: .running))
+        XCTAssertEqual(running.summary, "Service is healthy")
+        XCTAssertEqual(running.logFiles, expected)
+
+        let missingProgram = DiagnosticsEngine(fileExists: { $0 == "/tmp/out.log" }, isExecutable: { _ in true })
+            .makeDiagnostics(document: doc, runtime: .init(status: .failed))
+        XCTAssertEqual(missingProgram.likelyCause, "The configured executable path does not exist.")
+        XCTAssertEqual(missingProgram.logFiles, expected)
+    }
+
+    func testLogFilesEmptyWhenNotConfigured() {
+        let report = DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true })
+            .makeDiagnostics(document: document(program: "/usr/bin/true"), runtime: .init(status: .running))
+
+        XCTAssertEqual(report.logFiles, [])
+    }
+
     func testSignalTerminationNamesTheSignal() {
         let runtime = ServiceRuntimeState(status: .failed, lastTerminatingSignal: "Terminated: 15")
         let report = DiagnosticsEngine(fileExists: { _ in true }, isExecutable: { _ in true }).makeDiagnostics(document: document(program: "/usr/bin/false"), runtime: runtime)
