@@ -56,4 +56,57 @@ final class ServiceEditorViewModelTests: XCTestCase {
 
         XCTAssertEqual(model.builtDocument.startInterval, 300)
     }
+
+    func testRevealInFinderSelectsPlist() {
+        let workspace = RecordingWorkspace()
+        let model = ServiceEditorViewModel(record: sampleRecord(label: "com.example.test"), privilegePolicy: PrivilegePolicy(), workspace: workspace)
+
+        model.revealInFinder()
+
+        XCTAssertEqual(workspace.revealed, [[URL(fileURLWithPath: "/tmp/com.example.test.plist")]])
+    }
+
+    func testOpenInEditorOpensPlist() {
+        let workspace = RecordingWorkspace()
+        let model = ServiceEditorViewModel(record: sampleRecord(label: "com.example.test"), privilegePolicy: PrivilegePolicy(), workspace: workspace)
+        let url = URL(fileURLWithPath: "/tmp/com.example.test.plist")
+
+        model.openInEditor()
+        XCTAssertEqual(workspace.opened, [url])
+        XCTAssertNil(model.fileActionError)
+
+        workspace.openResult = false
+        model.openInEditor()
+        XCTAssertEqual(model.fileActionError, "Couldn't open /tmp/com.example.test.plist.")
+
+        workspace.openResult = true
+        model.openInEditor()
+        XCTAssertNil(model.fileActionError)
+        XCTAssertEqual(workspace.opened, [url, url, url])
+    }
+
+    func testFileActionsUnavailableWithoutFile() {
+        let workspace = RecordingWorkspace()
+        let model = ServiceEditorViewModel(record: nil, privilegePolicy: PrivilegePolicy(), workspace: workspace)
+
+        model.revealInFinder()
+        model.openInEditor()
+
+        XCTAssertNil(model.plistURL)
+        XCTAssertTrue(workspace.revealed.isEmpty)
+        XCTAssertTrue(workspace.opened.isEmpty)
+    }
+}
+
+private final class RecordingWorkspace: WorkspaceOpening {
+    var revealed: [[URL]] = []
+    var opened: [URL] = []
+    var openResult = true
+
+    func activateFileViewerSelecting(_ fileURLs: [URL]) { revealed.append(fileURLs) }
+
+    func open(_ url: URL) -> Bool {
+        opened.append(url)
+        return openResult
+    }
 }

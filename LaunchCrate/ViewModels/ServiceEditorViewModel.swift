@@ -1,10 +1,11 @@
-import Foundation
+import AppKit
 import Observation
 
 @Observable
 final class ServiceEditorViewModel {
     let existingRecord: LaunchServiceRecord?
     private let privilegePolicy: PrivilegePolicy
+    private let workspace: WorkspaceOpening
 
     var label: String
     var program: String
@@ -13,10 +14,12 @@ final class ServiceEditorViewModel {
     var keepAlive: Bool
     var standardOutPath: String
     var standardErrorPath: String
+    private(set) var fileActionError: String?
 
-    init(record: LaunchServiceRecord?, privilegePolicy: PrivilegePolicy) {
+    init(record: LaunchServiceRecord?, privilegePolicy: PrivilegePolicy, workspace: WorkspaceOpening = NSWorkspace.shared) {
         self.existingRecord = record
         self.privilegePolicy = privilegePolicy
+        self.workspace = workspace
         self.label = record?.document.label ?? ""
         self.program = record?.document.program ?? ""
         self.arguments = record?.document.programArguments.map(Self.quoteArgument).joined(separator: " ") ?? ""
@@ -41,6 +44,20 @@ final class ServiceEditorViewModel {
     var scopeWarning: String? {
         guard !(existingRecord.map { privilegePolicy.canEdit(scope: $0.scope) } ?? true) else { return nil }
         return "System services are read-only until privileged support is implemented."
+    }
+
+    var plistURL: URL? {
+        existingRecord.map { URL(fileURLWithPath: $0.plistPath) }
+    }
+
+    func revealInFinder() {
+        guard let plistURL else { return }
+        workspace.activateFileViewerSelecting([plistURL])
+    }
+
+    func openInEditor() {
+        guard let plistURL else { return }
+        fileActionError = workspace.open(plistURL) ? nil : "Couldn't open \(plistURL.path)."
     }
 
     var rawPreview: String {
