@@ -18,10 +18,10 @@ final class ServiceEditorViewModelTests: XCTestCase {
         XCTAssertEqual(model.scopeWarning, "System services are read-only until privileged support is implemented.")
     }
 
-    private func record(editing edit: (inout LaunchdPlistDocument) -> Void) -> LaunchServiceRecord {
+    private func record(editing edit: (inout LaunchdPlistDocument) throws -> Void) rethrows -> LaunchServiceRecord {
         let base = sampleRecord(label: "com.example.test")
         var document = base.document
-        edit(&document)
+        try edit(&document)
         return LaunchService(label: base.label, scope: base.scope, plistPath: base.plistPath, document: document)
             .with(runtime: base.runtime, diagnostics: base.diagnostics, canEdit: base.canEdit, canControl: base.canControl)
     }
@@ -96,6 +96,153 @@ final class ServiceEditorViewModelTests: XCTestCase {
         XCTAssertTrue(workspace.revealed.isEmpty)
         XCTAssertTrue(workspace.opened.isEmpty)
     }
+
+    func testScheduleFieldsSeedAndBuild() throws {
+        let record = try record { $0 = try LaunchdPlistCodec().decode(try fixtureData(named: "schedule-fields-agent")) }
+        let model = ServiceEditorViewModel(record: record, privilegePolicy: PrivilegePolicy())
+
+        XCTAssertEqual(model.workingDirectory, "/tmp/work")
+        XCTAssertEqual(model.environmentEntries.map(\.key), ["MODE", "PATH"])
+        XCTAssertEqual(model.environmentEntries.map(\.value), ["test", "/usr/bin"])
+        XCTAssertEqual(model.startInterval, "300")
+        XCTAssertTrue(model.calendarEnabled)
+        XCTAssertEqual(model.calendarHour, "3")
+        XCTAssertEqual(model.calendarMinute, "15")
+        // Whole-document equality would trip on the pre-existing `program = ""` for ProgramArguments-only plists.
+        let built = model.builtDocument
+        XCTAssertEqual(built.workingDirectory, record.document.workingDirectory)
+        XCTAssertEqual(built.environmentVariables, record.document.environmentVariables)
+        XCTAssertEqual(built.startInterval, record.document.startInterval)
+        XCTAssertEqual(built.startCalendarInterval, record.document.startCalendarInterval)
+    }
+
+    func testEnvironmentAddRemove() throws {
+        let model = ServiceEditorViewModel(record: nil, privilegePolicy: PrivilegePolicy())
+
+        model.addEnvironmentVariable()
+        model.environmentEntries[0].key = "K"
+        model.environmentEntries[0].value = "V"
+        model.addEnvironmentVariable()
+        XCTAssertEqual(model.builtDocument.environmentVariables, ["K": "V"])
+
+        model.removeEnvironmentVariable(id: model.environmentEntries[0].id)
+        XCTAssertEqual(model.builtDocument.environmentVariables, [:])
+        XCTAssertEqual(model.environmentEntries.count, 1)
+    }
+
+    func testInvalidValuesBlockSave() {
+        let model = ServiceEditorViewModel(record: nil, privilegePolicy: PrivilegePolicy())
+        model.label = "com.example.test"
+        model.program = "/usr/bin/true"
+        XCTAssertTrue(model.canSave)
+
+        func assertBlocked(_ message: String, line: UInt = #line) {
+            XCTAssertEqual(model.validationMessage, message, line: line)
+            XCTAssertFalse(model.canSave, line: line)
+        }
+
+        for value in ["0", "-5", "abc"] {
+            model.startInterval = value
+            assertBlocked("Start interval must be a whole number of seconds greater than 0.")
+        }
+        model.startInterval = ""
+        XCTAssertTrue(model.canSave)
+
+        model.calendarEnabled = true
+        let cases: [(WritableKeyPath<ServiceEditorViewModel, String>, String, String)] = [
+            (\.calendarMinute, "60", "Minute must be between 0 and 59."),
+            (\.calendarHour, "24", "Hour must be between 0 and 23."),
+            (\.calendarWeekday, "8", "Weekday must be between 0 and 7."),
+            (\.calendarDay, "0", "Day must be between 1 and 31."),
+            (\.calendarMonth, "13", "Month must be between 1 and 12."),
+            (\.calendarMinute, "x", "Minute must be between 0 and 59.")
+        ]
+        var target = model
+        for (field, value, message) in cases {
+            target[keyPath: field] = value
+            assertBlocked(message)
+            target[keyPath: field] = ""
+            XCTAssertTrue(model.canSave)
+        }
+
+        model.addEnvironmentVariable()
+        model.addEnvironmentVariable()
+        model.environmentEntries[0].key = "A"
+        model.environmentEntries[1].key = "A"
+        assertBlocked("Environment variable names must be unique.")
+        model.environmentEntries[1].key = "B"
+        XCTAssertTrue(model.canSave)
+
+        model.environmentEntries[1].key = ""
+        model.environmentEntries[1].value = "v"
+        assertBlocked("Environment variable names can't be empty.")
+        model.environmentEntries[1].value = ""
+        XCTAssertTrue(model.canSave)
+    }
+
+    func testValidBoundariesAllowSave() {
+        let model = ServiceEditorViewModel(record: nil, privilegePolicy: PrivilegePolicy())
+        model.label = "com.example.test"
+        model.program = "/usr/bin/true"
+        model.calendarEnabled = true
+        XCTAssertEqual(model.builtDocument.startCalendarInterval, .init(minute: nil, hour: nil, weekday: nil, day: nil, month: nil))
+
+        for minute in ["0", "59"] {
+            model.calendarMinute = minute
+            model.calendarWeekday = "7"
+            model.calendarDay = "31"
+            model.calendarMonth = "1"
+            model.startInterval = "1"
+            XCTAssertNil(model.validationMessage, minute)
+        }
+
+        model.calendarEnabled = false
+        XCTAssertNil(model.builtDocument.startCalendarInterval)
+    }
+
+    func testScheduleWarning() throws {
+        let warning = "StartInterval and StartCalendarInterval are both set; launchd runs the job on both schedules."
+        let model = ServiceEditorViewModel(record: nil, privilegePolicy: PrivilegePolicy())
+        model.startInterval = "60"
+        model.calendarEnabled = true
+        XCTAssertEqual(model.scheduleWarning, warning)
+
+        model.calendarEnabled = false
+        XCTAssertNil(model.scheduleWarning)
+        model.calendarEnabled = true
+        model.startInterval = ""
+        XCTAssertNil(model.scheduleWarning)
+
+        let advanced = ServiceEditorViewModel(
+            record: try record { $0 = try LaunchdPlistCodec().decode(try fixtureData(named: "calendar-array-agent")) },
+            privilegePolicy: PrivilegePolicy()
+        )
+        advanced.startInterval = "60"
+        XCTAssertEqual(advanced.scheduleWarning, warning)
+    }
+
+    func testAdvancedFormsSurviveEditAndSave() throws {
+        let data = try fixtureData(named: "calendar-array-agent")
+        let codec = LaunchdPlistCodec()
+        let model = ServiceEditorViewModel(record: try record { $0 = try codec.decode(data) }, privilegePolicy: PrivilegePolicy())
+        XCTAssertTrue(model.isAdvanced("StartCalendarInterval"))
+        XCTAssertTrue(model.isAdvanced("KeepAlive"))
+
+        model.standardOutPath = "/tmp/out.log"
+        model.workingDirectory = "/tmp"
+        model.keepAlive = true
+        model.calendarEnabled = true
+        model.calendarHour = "5"
+
+        let original = try XCTUnwrap(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let output = try XCTUnwrap(
+            try PropertyListSerialization.propertyList(from: try codec.encode(model.builtDocument), format: nil) as? [String: Any]
+        )
+        XCTAssertEqual(propertyListDifferences(original["StartCalendarInterval"]!, output["StartCalendarInterval"] as Any), [])
+        XCTAssertEqual(propertyListDifferences(original["KeepAlive"]!, output["KeepAlive"] as Any), [])
+        XCTAssertEqual(output["StandardOutPath"] as? String, "/tmp/out.log")
+        XCTAssertEqual(output["WorkingDirectory"] as? String, "/tmp")
+    }
 }
 
 private final class RecordingWorkspace: WorkspaceOpening {
@@ -109,4 +256,9 @@ private final class RecordingWorkspace: WorkspaceOpening {
         opened.append(url)
         return openResult
     }
+}
+
+private func fixtureData(named name: String) throws -> Data {
+    let url = try XCTUnwrap(Bundle(for: RecordingWorkspace.self).url(forResource: name, withExtension: "plist"))
+    return try Data(contentsOf: url)
 }

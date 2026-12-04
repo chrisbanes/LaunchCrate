@@ -14,6 +14,16 @@ final class ServiceEditorViewModel {
     var keepAlive: Bool
     var standardOutPath: String
     var standardErrorPath: String
+    var workingDirectory: String
+    var environmentEntries: [EnvironmentEntry]
+    var startInterval: String
+    /// Separates "no calendar" from an empty calendar entry, which launchd runs every minute.
+    var calendarEnabled: Bool
+    var calendarMinute: String
+    var calendarHour: String
+    var calendarWeekday: String
+    var calendarDay: String
+    var calendarMonth: String
     private(set) var fileActionError: String?
 
     init(record: LaunchServiceRecord?, privilegePolicy: PrivilegePolicy, workspace: WorkspaceOpening = NSWorkspace.shared) {
@@ -27,6 +37,31 @@ final class ServiceEditorViewModel {
         self.keepAlive = record?.document.keepAlive ?? false
         self.standardOutPath = record?.document.standardOutPath ?? ""
         self.standardErrorPath = record?.document.standardErrorPath ?? ""
+        self.workingDirectory = record?.document.workingDirectory ?? ""
+        self.environmentEntries = (record?.document.environmentVariables ?? [:]).sorted { $0.key < $1.key }
+            .map { EnvironmentEntry(key: $0.key, value: $0.value) }
+        self.startInterval = record?.document.startInterval.map(String.init) ?? ""
+        let calendar = record?.document.startCalendarInterval
+        self.calendarEnabled = calendar != nil
+        self.calendarMinute = calendar?.minute.map(String.init) ?? ""
+        self.calendarHour = calendar?.hour.map(String.init) ?? ""
+        self.calendarWeekday = calendar?.weekday.map(String.init) ?? ""
+        self.calendarDay = calendar?.day.map(String.init) ?? ""
+        self.calendarMonth = calendar?.month.map(String.init) ?? ""
+    }
+
+    /// A guided key the decoder couldn't map (e.g. an array calendar or a KeepAlive dictionary).
+    /// The editor shows it read-only and never writes it, so the source value survives a save.
+    func isAdvanced(_ key: String) -> Bool {
+        existingRecord?.document.unmappedValues[key] != nil
+    }
+
+    func addEnvironmentVariable() {
+        environmentEntries.append(EnvironmentEntry(key: "", value: ""))
+    }
+
+    func removeEnvironmentVariable(id: EnvironmentEntry.ID) {
+        environmentEntries.removeAll { $0.id == id }
     }
 
     var validationMessage: String? {
@@ -34,7 +69,33 @@ final class ServiceEditorViewModel {
               !program.trimmingCharacters(in: .whitespaces).isEmpty else {
             return "Label and executable path are required."
         }
+        if !isAdvanced("StartInterval"), !startInterval.trimmed.isEmpty, (Int(startInterval.trimmed) ?? 0) <= 0 {
+            return "Start interval must be a whole number of seconds greater than 0."
+        }
+        if calendarEnabled, !isAdvanced("StartCalendarInterval") {
+            let fields = [
+                ("Minute", calendarMinute, 0...59), ("Hour", calendarHour, 0...23), ("Weekday", calendarWeekday, 0...7),
+                ("Day", calendarDay, 1...31), ("Month", calendarMonth, 1...12)
+            ]
+            for (name, value, range) in fields
+            where !value.trimmed.isEmpty && !(Int(value.trimmed).map(range.contains) ?? false) {
+                return "\(name) must be between \(range.lowerBound) and \(range.upperBound)."
+            }
+        }
+        if !isAdvanced("EnvironmentVariables") {
+            let keys = activeEnvironmentEntries.map(\.key.trimmed)
+            if keys.contains("") { return "Environment variable names can't be empty." }
+            if Set(keys).count != keys.count { return "Environment variable names must be unique." }
+        }
         return nil
+    }
+
+    var scheduleWarning: String? {
+        let document = builtDocument
+        let hasInterval = isAdvanced("StartInterval") || document.startInterval != nil
+        let hasCalendar = isAdvanced("StartCalendarInterval") || document.startCalendarInterval != nil
+        guard hasInterval && hasCalendar else { return nil }
+        return "StartInterval and StartCalendarInterval are both set; launchd runs the job on both schedules."
     }
 
     var canSave: Bool {
@@ -76,10 +137,30 @@ final class ServiceEditorViewModel {
         document.program = program
         document.programArguments = parseArguments(arguments)
         document.runAtLoad = runAtLoad
-        document.keepAlive = keepAlive
         document.standardOutPath = standardOutPath.isEmpty ? nil : standardOutPath
         document.standardErrorPath = standardErrorPath.isEmpty ? nil : standardErrorPath
+        // Skip advanced keys: the codec would otherwise overwrite the unmapped source value.
+        if !isAdvanced("KeepAlive") { document.keepAlive = keepAlive }
+        if !isAdvanced("WorkingDirectory") { document.workingDirectory = workingDirectory.isEmpty ? nil : workingDirectory }
+        if !isAdvanced("EnvironmentVariables") {
+            // Duplicates block save; keep the last so the preview still renders meanwhile.
+            document.environmentVariables = Dictionary(
+                activeEnvironmentEntries.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last }
+            )
+        }
+        if !isAdvanced("StartInterval") { document.startInterval = Int(startInterval.trimmed) }
+        if !isAdvanced("StartCalendarInterval") {
+            document.startCalendarInterval = calendarEnabled ? LaunchdCalendarInterval(
+                minute: Int(calendarMinute.trimmed), hour: Int(calendarHour.trimmed),
+                weekday: Int(calendarWeekday.trimmed), day: Int(calendarDay.trimmed), month: Int(calendarMonth.trimmed)
+            ) : nil
+        }
         return document
+    }
+
+    /// Rows with both name and value empty are placeholders and are ignored.
+    private var activeEnvironmentEntries: [EnvironmentEntry] {
+        environmentEntries.filter { !($0.key.isEmpty && $0.value.isEmpty) }
     }
 
     /// Inverse of `parseArguments`: single-quotes any argument the parser would otherwise reinterpret.
@@ -126,4 +207,14 @@ final class ServiceEditorViewModel {
         }
         return result
     }
+}
+
+struct EnvironmentEntry: Identifiable, Equatable {
+    let id = UUID()
+    var key: String
+    var value: String
+}
+
+private extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespaces) }
 }
