@@ -35,6 +35,8 @@ jobs:
             -scheme LaunchCrate \
             -destination 'platform=macOS' \
             -archivePath "build/LaunchCrate.xcarchive" \
+            MARKETING_VERSION="${{ steps.version.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
 

@@ -97,11 +97,12 @@ final class LaunchdLifecycleLiveTests: XCTestCase {
 
     /// Writes the agent's plist to a fresh temp dir. Teardown is registered before any launchctl call
     /// and also removes anything the test moved to the Trash, leaving the user's Trash as it was.
+    /// launchd keeps an `enable` as a permanent override entry, so teardown only enables a label left disabled.
     private func makeAgent(programArguments: [String], fileName: (String) -> String = { "\($0).plist" }) throws -> LaunchService {
         let label = String(format: "dev.launchcrate.test.%08x", UInt32.random(in: .min ... .max))
         let directory = FileManager.default.temporaryDirectory.appending(path: label)
         let target = "\(domain)/\(label)"
-        addTeardownBlock { [runner, files] in
+        addTeardownBlock { [runner, files, domain] in
             _ = try? runner.run("/bin/launchctl", arguments: ["bootout", target])
             try? FileManager.default.removeItem(at: directory)
             for url in files.trashed {
@@ -109,7 +110,10 @@ final class LaunchdLifecycleLiveTests: XCTestCase {
                 XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "left in Trash: \(url.path)")
                 print("LAUNCHCRATE_TRASHED \(url.path)")
             }
-            _ = try? runner.run("/bin/launchctl", arguments: ["enable", target])
+            let overrides = try? runner.run("/bin/launchctl", arguments: ["print-disabled", domain])
+            if overrides?.stdout.contains("\"\(label)\" => disabled") ?? true {
+                _ = try? runner.run("/bin/launchctl", arguments: ["enable", target])
+            }
         }
 
         let document = LaunchdPlistDocument(
